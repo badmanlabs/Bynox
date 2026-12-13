@@ -1,0 +1,1306 @@
+package com.badmanlabs.bynox
+
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Environment
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+private val BgDark = Color(0xFF0A0B0F)
+private val CardDark = Color(0xFF14161F)
+private val PillDark = Color(0xFF1A1D28)
+private val BorderDark = Color(0xFF262A3A)
+private val AccentLavender = Color(0xFFB4A5F8)
+private val AccentCyan = Color(0xFF2DD4BF)
+private val AccentLime = Color(0xFFA3E635)
+private val ErrorCoral = Color(0xFFF87171)
+private val TextMain = Color(0xFFF3F4F6)
+private val TextMuted = Color(0xFF8E95A5)
+
+enum class FilterTab(val label: String) {
+    ALL("All"),
+    DOWNLOADING("Downloading"),
+    SEEDING("Seeding"),
+    PAUSED("Paused")
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    background = BgDark,
+                    surface = CardDark,
+                    primary = AccentLavender,
+                    onBackground = TextMain,
+                    onSurface = TextMain
+                )
+            ) {
+                Surface(modifier = Modifier.fillMaxSize(), color = BgDark) {
+                    BynoxApp()
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BynoxApp(viewModel: DownloadViewModel = viewModel()) {
+    val context = LocalContext.current
+    val downloads by viewModel.downloads.collectAsState()
+
+    var selectedBottomTab by remember { mutableIntStateOf(0) }
+    var selectedFilter by remember { mutableStateOf(FilterTab.ALL) }
+    var showSearchBar by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    // Selection state
+    var selectedIds by remember { mutableStateOf(setOf<Long>()) }
+    val isSelectionMode = selectedIds.isNotEmpty()
+
+    // Sheets & dialogs
+    var showAddMenuSheet by remember { mutableStateOf(false) }
+    var showTypeLinkDialog by remember { mutableStateOf(false) }
+    var showMultiLinkDialog by remember { mutableStateOf(false) }
+    var linkInput by remember { mutableStateOf("") }
+    var multiLinkInput by remember { mutableStateOf("") }
+
+    var previewTask by remember { mutableStateOf<DownloadTask?>(null) }
+    var showRemoveSheet by remember { mutableStateOf(false) }
+    var showPermanentDeleteSheet by remember { mutableStateOf(false) }
+    var activeDetailTaskId by remember { mutableStateOf<Long?>(null) }
+
+    val torrentPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let { viewModel.startFromTorrentUri(context, it) }
+    }
+
+    val totalDownSpeed = downloads.sumOf { it.speedBytesPerSec }
+    val totalUpSpeed = downloads.sumOf { it.uploadBytesPerSec }
+
+    val filteredDownloads = remember(downloads, selectedFilter, searchQuery) {
+        downloads.filter { task ->
+            val matchesFilter = when (selectedFilter) {
+                FilterTab.ALL -> true
+                FilterTab.DOWNLOADING -> task.status == TransferStatus.DOWNLOADING
+                FilterTab.SEEDING -> task.status == TransferStatus.SEEDING
+                FilterTab.PAUSED -> task.status == TransferStatus.PAUSED || task.status == TransferStatus.ERROR
+            }
+            val matchesSearch = searchQuery.isBlank() ||
+                    task.fileName.contains(searchQuery, ignoreCase = true)
+            matchesFilter && matchesSearch
+        }
+    }
+
+    val detailTask = downloads.find { it.id == activeDetailTaskId }
+    if (detailTask != null) {
+        TransferDetailScreen(
+            task = detailTask,
+            onBack = { activeDetailTaskId = null },
+            onTogglePlayPause = { viewModel.togglePauseOrRetry(context, detailTask) },
+            onOpenFolder = {
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(
+                        android.net.Uri.parse(
+                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).toString()
+                        ),
+                        "*/*"
+                    )
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching { context.startActivity(intent) }
+            },
+            onChangeLink = { newLink -> viewModel.updateTaskLink(detailTask.id, newLink) },
+            onChangeSpeedLimit = { limit -> viewModel.updateSpeedLimit(detailTask.id, limit) }
+        )
+        return
+    }
+
+    Scaffold(
+        containerColor = BgDark,
+        topBar = {
+            if (isSelectionMode) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(CardDark)
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { selectedIds = emptySet() }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear selection", tint = TextMain)
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "${selectedIds.size} selected",
+                        color = TextMain,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    val allSelected = filteredDownloads.isNotEmpty() &&
+                            filteredDownloads.all { it.id in selectedIds }
+                    IconButton(
+                        onClick = {
+                            selectedIds = if (allSelected) emptySet()
+                            else filteredDownloads.map { it.id }.toSet()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (allSelected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                            contentDescription = "Select all",
+                            tint = AccentLavender
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(BgDark)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Brush.linearGradient(listOf(AccentCyan, AccentLavender))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bolt,
+                                contentDescription = null,
+                                tint = BgDark,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "BYNOX",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 18.sp,
+                            letterSpacing = 3.sp,
+                            color = TextMain,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = {
+                                showSearchBar = !showSearchBar
+                                if (!showSearchBar) searchQuery = ""
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (showSearchBar) Icons.Rounded.Close else Icons.Outlined.Search,
+                                contentDescription = "Search",
+                                tint = TextMain
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Text(
+                            text = "↓ ${formatBytes(totalDownSpeed)}/s",
+                            color = AccentCyan,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "↑ ${formatBytes(totalUpSpeed)}/s",
+                            color = AccentLime,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    if (showSearchBar) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Filter transfers...", color = TextMuted, fontSize = 13.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = CardDark,
+                                unfocusedContainerColor = CardDark,
+                                focusedBorderColor = AccentLavender,
+                                unfocusedBorderColor = BorderDark
+                            )
+                        )
+                    }
+                }
+            }
+        },
+        floatingActionButton = {
+            if (selectedBottomTab == 0 && !isSelectionMode) {
+                FloatingActionButton(
+                    onClick = { showAddMenuSheet = true },
+                    containerColor = AccentLavender,
+                    contentColor = BgDark,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.size(58.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Add Transfer",
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+        },
+        bottomBar = {
+            if (isSelectionMode) {
+                Surface(color = CardDark, tonalElevation = 0.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.clickable {
+                                viewModel.pauseSelected(context, selectedIds)
+                                selectedIds = emptySet()
+                            }
+                        ) {
+                            Icon(Icons.Rounded.Pause, contentDescription = "Pause", tint = TextMain)
+                            Text("Pause", color = TextMain, fontSize = 11.sp)
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.clickable {
+                                viewModel.resumeSelected(context, selectedIds)
+                                selectedIds = emptySet()
+                            }
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Resume", tint = TextMain)
+                            Text("Resume", color = TextMain, fontSize = 11.sp)
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.clickable { showRemoveSheet = true }
+                        ) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = ErrorCoral)
+                            Text("Delete", color = ErrorCoral, fontSize = 11.sp)
+                        }
+                    }
+                }
+            } else {
+                NavigationBar(containerColor = CardDark, tonalElevation = 0.dp) {
+                    val navItems = listOf(
+                        Triple("Transfers", Icons.Rounded.SwapVert, Icons.Rounded.SwapVert),
+                        Triple("Search", Icons.Outlined.Search, Icons.Rounded.Search),
+                        Triple("Settings", Icons.Outlined.Settings, Icons.Rounded.Settings),
+                        Triple("Browser", Icons.Outlined.Explore, Icons.Rounded.Explore)
+                    )
+                    navItems.forEachIndexed { index, (label, unselectedIcon, selectedIcon) ->
+                        val selected = selectedBottomTab == index
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                selectedBottomTab = index
+                                if (index == 1) showSearchBar = true
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selected) selectedIcon else unselectedIcon,
+                                    contentDescription = label
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = AccentLavender,
+                                selectedTextColor = TextMain,
+                                indicatorColor = AccentLavender.copy(alpha = 0.18f),
+                                unselectedIconColor = TextMuted,
+                                unselectedTextColor = TextMuted
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            if (selectedBottomTab == 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FilterTab.entries.forEach { tab ->
+                        val count = when (tab) {
+                            FilterTab.ALL -> downloads.size
+                            FilterTab.DOWNLOADING -> downloads.count { it.status == TransferStatus.DOWNLOADING }
+                            FilterTab.SEEDING -> downloads.count { it.status == TransferStatus.SEEDING }
+                            FilterTab.PAUSED -> downloads.count {
+                                it.status == TransferStatus.PAUSED || it.status == TransferStatus.ERROR
+                            }
+                        }
+                        FilterPill(
+                            label = tab.label,
+                            count = count,
+                            selected = selectedFilter == tab,
+                            onClick = { selectedFilter = tab }
+                        )
+                    }
+                }
+
+                if (filteredDownloads.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "No transfers here.\nTap + to add URL or Magnet link.",
+                            color = TextMuted,
+                            fontSize = 14.sp,
+                            lineHeight = 21.sp
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(filteredDownloads, key = { it.id }) { task ->
+                            val isChecked = task.id in selectedIds
+                            MaglevStyleTransferCard(
+                                task = task,
+                                isSelectionMode = isSelectionMode,
+                                isChecked = isChecked,
+                                onCardClick = {
+                                    if (isSelectionMode) {
+                                        selectedIds = if (isChecked) selectedIds - task.id else selectedIds + task.id
+                                    } else {
+                                        activeDetailTaskId = task.id
+                                    }
+                                },
+                                onCardLongClick = {
+                                    selectedIds = if (isChecked) selectedIds - task.id else selectedIds + task.id
+                                },
+                                onActionClick = { viewModel.togglePauseOrRetry(context, task) }
+                            )
+                        }
+                    }
+                }
+            } else {
+                val placeholderTitle = when (selectedBottomTab) {
+                    1 -> "Torrent & Web Search"
+                    2 -> "Engine & Network Settings"
+                    else -> "Built-in Link Grabber Browser"
+                }
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(text = placeholderTitle, color = TextMuted, fontSize = 15.sp)
+                }
+            }
+        }
+
+        // 1. Rich Add Menu Sheet (Screenshot 4)
+        if (showAddMenuSheet) {
+            val clipboardText = remember { readClipboardText(context) }
+            ModalBottomSheet(
+                onDismissRequest = { showAddMenuSheet = false },
+                containerColor = CardDark,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Add",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextMain,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+
+                    AddMenuRow(
+                        icon = Icons.Outlined.ContentPaste,
+                        title = "Paste link",
+                        subtitle = clipboardText ?: "Copy a URL or magnet link first",
+                        onClick = {
+                            showAddMenuSheet = false
+                            clipboardText?.let { viewModel.buildPreviewTask(it)?.let { p -> previewTask = p } }
+                        }
+                    )
+                    AddMenuRow(
+                        icon = Icons.Rounded.Link,
+                        title = "Type a link",
+                        subtitle = "Enter any link, including a magnet link",
+                        onClick = {
+                            showAddMenuSheet = false
+                            linkInput = ""
+                            showTypeLinkDialog = true
+                        }
+                    )
+                    AddMenuRow(
+                        icon = Icons.Rounded.PlaylistAdd,
+                        title = "Add multiple links",
+                        subtitle = "Paste a list of URLs or magnet links",
+                        onClick = {
+                            showAddMenuSheet = false
+                            multiLinkInput = ""
+                            showMultiLinkDialog = true
+                        }
+                    )
+                    AddMenuRow(
+                        icon = Icons.Outlined.Description,
+                        title = "Open a .torrent file",
+                        subtitle = "Pick one from your phone",
+                        onClick = {
+                            showAddMenuSheet = false
+                            torrentPickerLauncher.launch("*/*")
+                        }
+                    )
+                    AddMenuRow(
+                        icon = Icons.Outlined.Search,
+                        title = "Find on Search",
+                        subtitle = "Look in your sources",
+                        onClick = {
+                            showAddMenuSheet = false
+                            selectedBottomTab = 1
+                            showSearchBar = true
+                        }
+                    )
+                    AddMenuRow(
+                        icon = Icons.Outlined.Language,
+                        title = "Open the browser",
+                        subtitle = "Find a file or video on a web page",
+                        onClick = {
+                            showAddMenuSheet = false
+                            selectedBottomTab = 3
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                }
+            }
+        }
+
+        // 2. Type Link Dialog -> opens Preview Sheet
+        if (showTypeLinkDialog) {
+            AlertDialog(
+                onDismissRequest = { showTypeLinkDialog = false },
+                containerColor = CardDark,
+                title = { Text("Enter Link", color = TextMain, fontWeight = FontWeight.Bold) },
+                text = {
+                    OutlinedTextField(
+                        value = linkInput,
+                        onValueChange = { linkInput = it },
+                        placeholder = { Text("https://... or magnet:?xt=...", color = TextMuted) },
+                        singleLine = true
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val built = viewModel.buildPreviewTask(linkInput)
+                            showTypeLinkDialog = false
+                            if (built != null) previewTask = built
+                        }
+                    ) {
+                        Text("Next", color = AccentLavender, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showTypeLinkDialog = false }) {
+                        Text("Cancel", color = TextMuted)
+                    }
+                }
+            )
+        }
+
+        // 3. Multiple Links Dialog
+        if (showMultiLinkDialog) {
+            AlertDialog(
+                onDismissRequest = { showMultiLinkDialog = false },
+                containerColor = CardDark,
+                title = { Text("Add Multiple Links", color = TextMain, fontWeight = FontWeight.Bold) },
+                text = {
+                    OutlinedTextField(
+                        value = multiLinkInput,
+                        onValueChange = { multiLinkInput = it },
+                        placeholder = { Text("One URL or magnet link per line", color = TextMuted) },
+                        minLines = 4,
+                        maxLines = 8
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            multiLinkInput.lines().map { it.trim() }.filter { it.isNotBlank() }.forEach { line ->
+                                viewModel.buildPreviewTask(line)?.let { viewModel.startTransfer(context, it) }
+                            }
+                            showMultiLinkDialog = false
+                        }
+                    ) {
+                        Text("Start All", color = AccentLavender, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showMultiLinkDialog = false }) {
+                        Text("Cancel", color = TextMuted)
+                    }
+                }
+            )
+        }
+
+        // 4. Download Preview Bottom Sheet (Screenshot 5)
+        previewTask?.let { currentPreview ->
+            var editableName by remember(currentPreview.id) { mutableStateOf(currentPreview.fileName) }
+            ModalBottomSheet(
+                onDismissRequest = { previewTask = null },
+                containerColor = CardDark,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "BYNOX",
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TextMain,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { previewTask = null }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = TextMuted)
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = editableName,
+                        onValueChange = { editableName = it },
+                        label = { Text("File name", color = TextMuted) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text(
+                        text = currentPreview.url.substringAfter("://").substringBefore("/"),
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Saves to ${currentPreview.savedPathText}",
+                        color = TextMuted,
+                        fontSize = 12.sp
+                    )
+
+                    Button(
+                        onClick = {
+                            val finalTask = currentPreview.copy(fileName = editableName.ifBlank { currentPreview.fileName })
+                            previewTask = null
+                            viewModel.startTransfer(context, finalTask)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AccentLime,
+                            contentColor = BgDark
+                        )
+                    ) {
+                        Text("Download", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+            }
+        }
+
+        // 5. Remove Transfer Sheet (Screenshot 2)
+        if (showRemoveSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showRemoveSheet = false },
+                containerColor = CardDark,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Remove ${selectedIds.size} transfer?",
+                        color = TextMain,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Downloaded files can stay on your device or be deleted too.",
+                        color = TextMuted,
+                        fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.removeSelected(selectedIds, deleteFiles = false)
+                            selectedIds = emptySet()
+                            showRemoveSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        border = BorderStroke(1.dp, BorderDark)
+                    ) {
+                        Text("Remove (keep files)", color = TextMain, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showRemoveSheet = false
+                            showPermanentDeleteSheet = true
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        border = BorderStroke(1.dp, ErrorCoral)
+                    ) {
+                        Icon(Icons.Outlined.Delete, contentDescription = null, tint = ErrorCoral, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Remove and delete files", color = ErrorCoral, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                        onClick = { showRemoveSheet = false },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Cancel", color = TextMuted)
+                    }
+                }
+            }
+        }
+
+        // 6. Permanent Delete Confirmation Sheet (Screenshot 3)
+        if (showPermanentDeleteSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showPermanentDeleteSheet = false },
+                containerColor = CardDark,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Delete ${selectedIds.size} transfer and files?",
+                        color = TextMain,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "This permanently deletes selected files from your device.",
+                        color = TextMuted,
+                        fontSize = 13.sp
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.removeSelected(selectedIds, deleteFiles = true)
+                            selectedIds = emptySet()
+                            showPermanentDeleteSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        border = BorderStroke(1.dp, ErrorCoral)
+                    ) {
+                        Icon(Icons.Outlined.Delete, contentDescription = null, tint = ErrorCoral, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Delete permanently", color = ErrorCoral, fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(
+                        onClick = { showPermanentDeleteSheet = false },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Cancel", color = TextMuted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddMenuRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(PillDark),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(
+                text = subtitle,
+                color = TextMuted,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
+    }
+}
+
+@Composable
+private fun FilterPill(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (selected) AccentLavender.copy(alpha = 0.16f) else CardDark,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) AccentLavender else BorderDark
+        ),
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) TextMain else TextMuted
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (selected) AccentLavender.copy(alpha = 0.25f) else PillDark)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = count.toString(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) AccentLavender else TextMuted
+                )
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun MaglevStyleTransferCard(
+    task: DownloadTask,
+    isSelectionMode: Boolean,
+    isChecked: Boolean,
+    onCardClick: () -> Unit,
+    onCardLongClick: () -> Unit,
+    onActionClick: () -> Unit
+) {
+    val isError = task.status == TransferStatus.ERROR
+    val barColor = when (task.status) {
+        TransferStatus.COMPLETED, TransferStatus.SEEDING -> AccentLime
+        TransferStatus.ERROR -> ErrorCoral
+        TransferStatus.PAUSED -> AccentLavender
+        TransferStatus.DOWNLOADING -> AccentCyan
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (isChecked) AccentLavender.copy(alpha = 0.12f) else CardDark,
+        border = BorderStroke(1.dp, if (isChecked) AccentLavender else BorderDark),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .combinedClickable(
+                onClick = onCardClick,
+                onLongClick = onCardLongClick
+            )
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isSelectionMode) {
+                    Icon(
+                        imageVector = if (isChecked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                        contentDescription = null,
+                        tint = if (isChecked) AccentLavender else TextMuted,
+                        modifier = Modifier.padding(end = 10.dp)
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(PillDark),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (task.isTorrent) Icons.Rounded.Hub else Icons.Rounded.Album,
+                            contentDescription = null,
+                            tint = if (task.isTorrent) AccentLavender else TextMuted,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                }
+
+                Text(
+                    text = task.fileName,
+                    color = TextMain,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                IconButton(
+                    onClick = onActionClick,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    val actionIcon = when (task.status) {
+                        TransferStatus.DOWNLOADING, TransferStatus.SEEDING -> Icons.Rounded.Pause
+                        TransferStatus.COMPLETED -> Icons.Rounded.CheckCircle
+                        else -> Icons.Rounded.Refresh
+                    }
+                    Icon(
+                        imageVector = actionIcon,
+                        contentDescription = "Action",
+                        tint = if (task.status == TransferStatus.COMPLETED) AccentLime else TextMain,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { task.progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(CircleShape),
+                color = barColor,
+                trackColor = PillDark
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = task.statusMessage,
+                    fontSize = 12.sp,
+                    color = if (isError) ErrorCoral else TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = task.totalSizeText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AccentLavender
+                )
+            }
+        }
+    }
+}
+
+// 7. Transfer Detail Screen (Screenshot 6)
+@Composable
+private fun TransferDetailScreen(
+    task: DownloadTask,
+    onBack: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onOpenFolder: () -> Unit,
+    onChangeLink: (String) -> Unit,
+    onChangeSpeedLimit: (Long) -> Unit
+) {
+    var showChangeLinkDialog by remember { mutableStateOf(false) }
+    var editedLink by remember(task.url) { mutableStateOf(task.url) }
+    var showSpeedLimitDialog by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BgDark)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = TextMain)
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            IconButton(onClick = onTogglePlayPause) {
+                Icon(
+                    imageVector = if (task.status == TransferStatus.DOWNLOADING) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = "Toggle",
+                    tint = TextMain
+                )
+            }
+        }
+
+        Text(
+            text = task.fileName,
+            color = TextMain,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = CardDark,
+            border = BorderStroke(1.dp, BorderDark),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = PillDark,
+                        border = BorderStroke(1.dp, BorderDark)
+                    ) {
+                        Text(
+                            text = task.status.name.lowercase().replaceFirstChar { it.uppercase() },
+                            color = TextMain,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Text(
+                        text = "${(task.progress * 100).toInt()}%",
+                        color = TextMain,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { task.progress },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                    color = AccentLavender,
+                    trackColor = PillDark
+                )
+            }
+        }
+
+        Button(
+            onClick = onTogglePlayPause,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = AccentLavender, contentColor = BgDark)
+        ) {
+            Icon(
+                imageVector = if (task.status == TransferStatus.DOWNLOADING) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = null
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = if (task.status == TransferStatus.DOWNLOADING) "Pause" else "Resume",
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        OutlinedButton(
+            onClick = onOpenFolder,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, BorderDark)
+        ) {
+            Icon(Icons.Outlined.Folder, contentDescription = null, tint = TextMain)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Open folder", color = TextMain, fontWeight = FontWeight.SemiBold)
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            StatTile(
+                label = "Speed",
+                value = if (task.speedBytesPerSec > 0L) "${formatBytes(task.speedBytesPerSec)}/s" else "—",
+                valueColor = AccentCyan,
+                modifier = Modifier.weight(1f)
+            )
+            StatTile(
+                label = "Time left",
+                value = "—",
+                valueColor = TextMain,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            StatTile(
+                label = "Downloaded",
+                value = "${formatBytes(task.downloadedBytes)} of ${task.totalSizeText}",
+                valueColor = TextMain,
+                modifier = Modifier.weight(1f)
+            )
+            StatTile(
+                label = "Connections",
+                value = if (task.connectionsCount > 0) task.connectionsCount.toString() else "—",
+                valueColor = TextMain,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = CardDark,
+            border = BorderStroke(1.dp, BorderDark),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(modifier = Modifier.padding(14.dp).fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Downloading for", color = TextMuted, fontSize = 12.sp)
+                    Text("${task.elapsedSeconds} s", color = TextMain, fontWeight = FontWeight.Bold)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Avg download", color = TextMuted, fontSize = 12.sp)
+                    Text(
+                        text = if (task.avgSpeedBytesPerSec > 0L) "${formatBytes(task.avgSpeedBytesPerSec)}/s" else "—",
+                        color = TextMain,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        InfoRowCard(
+            title = "Link",
+            value = task.url.substringAfter("://").substringBefore("/"),
+            trailingActionText = "Change",
+            onClick = { showChangeLinkDialog = true }
+        )
+        InfoRowCard(title = "Saved to", value = task.savedPathText)
+        InfoRowCard(title = "Started", value = task.startedAtText.ifBlank { "Just now" })
+        InfoRowCard(
+            title = "Speed limit",
+            value = if (task.speedLimitBytesPerSec > 0L) "${formatBytes(task.speedLimitBytesPerSec)}/s" else "No limit",
+            onClick = { showSpeedLimitDialog = true }
+        )
+    }
+
+    if (showChangeLinkDialog) {
+        AlertDialog(
+            onDismissRequest = { showChangeLinkDialog = false },
+            containerColor = CardDark,
+            title = { Text("Update Link", color = TextMain) },
+            text = {
+                OutlinedTextField(
+                    value = editedLink,
+                    onValueChange = { editedLink = it },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onChangeLink(editedLink)
+                        showChangeLinkDialog = false
+                    }
+                ) { Text("Save", color = AccentLavender) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showChangeLinkDialog = false }) { Text("Cancel", color = TextMuted) }
+            }
+        )
+    }
+
+    if (showSpeedLimitDialog) {
+        val options = listOf(
+            "No limit" to 0L,
+            "256 KB/s" to 256L * 1024L,
+            "1 MB/s" to 1024L * 1024L,
+            "5 MB/s" to 5L * 1024L * 1024L
+        )
+        AlertDialog(
+            onDismissRequest = { showSpeedLimitDialog = false },
+            containerColor = CardDark,
+            title = { Text("Speed Limit", color = TextMain) },
+            text = {
+                Column {
+                    options.forEach { (label, bytes) ->
+                        TextButton(
+                            onClick = {
+                                onChangeSpeedLimit(bytes)
+                                showSpeedLimitDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(label, color = TextMain)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSpeedLimitDialog = false }) { Text("Close", color = TextMuted) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun StatTile(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = CardDark,
+        border = BorderStroke(1.dp, BorderDark),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(text = label, color = TextMuted, fontSize = 12.sp)
+            Text(text = value, color = valueColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun InfoRowCard(
+    title: String,
+    value: String,
+    trailingActionText: String? = null,
+    onClick: (() -> Unit)? = null
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = CardDark,
+        border = BorderStroke(1.dp, BorderDark),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, color = TextMuted, fontSize = 12.sp)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = value,
+                    color = TextMain,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (trailingActionText != null) {
+                Text(
+                    text = trailingActionText,
+                    color = AccentLavender,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
+            } else if (onClick != null) {
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
+            }
+        }
+    }
+}
+
+private fun readClipboardText(context: Context): String? {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+    val item = clipboard.primaryClip?.getItemAt(0) ?: return null
+    val text = item.coerceToText(context)?.toString()?.trim().orEmpty()
+    return text.takeIf { it.startsWith("http", ignoreCase = true) || it.startsWith("magnet:", ignoreCase = true) }
+}
