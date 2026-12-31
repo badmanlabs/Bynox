@@ -22,6 +22,8 @@ jobs:
     name: Build Android APK with Native Rust Core
     needs: rust-test
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -85,3 +87,29 @@ jobs:
         with:
           name: Bynox-rust-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          APK_NAME="Bynox-${TAG}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          SHA256=$(sha256sum "$APK_NAME" | awk '{print $1}')
+          {
+            echo "### Added"
+            echo "- Native Rust core engine (\`libbynox_core.so\` + \`libbynox_jni.so\` for \`arm64-v8a\`, \`armeabi-v7a\`, and \`x86_64\`) bundled inside the APK"
+            echo "- Safe Kotlin JNI bridge (\`BynoxNative.kt\`) and zero-dependency C shim (\`bynox_jni.c\`)"
+            echo "- HTTP \`Range\` pause/resume, live speed-limit throttling, Wi-Fi-only gate, and Scoped Storage safe partial files"
+            echo "- Persistent task queue and settings across restarts"
+            echo "- New **Search & RSS Watch Feeds**, **Settings** (Boost Mode, speed limit, OLED/Dim/Light theme, Adblock/Pop-up/GPC, secret-free JSON backup), and **Ad-blocking Browser** with stream grabber (\`.m3u8\`/\`.mpd\`/\`.mp4\`)"
+            echo "- Share & \`magnet:\` intent filters"
+            echo ""
+            echo "### APK Checksum"
+            echo "- \`$APK_NAME\` SHA-256: \`$SHA256\`"
+          } > /tmp/release_notes.md
+          gh release create "$TAG" "$APK_NAME" \
+            --title "Bynox $TAG" \
+            --latest \
+            --notes-file /tmp/release_notes.md
