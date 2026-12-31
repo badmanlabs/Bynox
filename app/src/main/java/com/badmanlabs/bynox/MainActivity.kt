@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Environment
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -159,6 +160,7 @@ fun BynoxApp(
 
     val detailTask = downloads.find { it.id == activeDetailTaskId }
     if (detailTask != null) {
+        BackHandler { activeDetailTaskId = null }
         TransferDetailScreen(
             task = detailTask,
             onBack = { activeDetailTaskId = null },
@@ -179,6 +181,17 @@ fun BynoxApp(
             onChangeSpeedLimit = { limit -> viewModel.updateSpeedLimit(detailTask.id, limit) }
         )
         return
+    }
+
+    BackHandler(enabled = isSelectionMode || showSearchBar || selectedBottomTab != 0) {
+        when {
+            isSelectionMode -> selectedIds = emptySet()
+            showSearchBar -> {
+                showSearchBar = false
+                searchQuery = ""
+            }
+            selectedBottomTab != 0 -> selectedBottomTab = 0
+        }
     }
 
     Scaffold(
@@ -491,7 +504,8 @@ fun BynoxApp(
                         onGrabLink = { grabbedUrl ->
                             previewTask = viewModel.buildPreviewTask(grabbedUrl)
                             selectedBottomTab = 0
-                        }
+                        },
+                        onExitBrowser = { selectedBottomTab = 0 }
                     )
                 }
             }

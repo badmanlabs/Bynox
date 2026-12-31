@@ -9,6 +9,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -468,15 +469,26 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
 @Composable
 fun AdblockBrowserScreen(
     initialUrl: String,
-    onGrabLink: (String) -> Unit
+    onGrabLink: (String) -> Unit,
+    onExitBrowser: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val prefs by BynoxSettingsStore.prefs.collectAsState()
     var addressInput by remember(initialUrl) { mutableStateOf(initialUrl) }
     var currentUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
+    var lastRequestedUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
     var blockedCount by remember { mutableIntStateOf(0) }
     var detectedMediaUrl by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    BackHandler(enabled = true) {
+        val wv = webViewRef
+        if (wv != null && wv.canGoBack()) {
+            wv.goBack()
+        } else {
+            onExitBrowser()
+        }
+    }
 
     val pageHost = remember(currentUrl) {
         runCatching { Uri.parse(currentUrl).host?.lowercase()?.removePrefix("www.") }.getOrNull().orEmpty()
@@ -588,6 +600,14 @@ fun AdblockBrowserScreen(
                                 return super.shouldInterceptRequest(view, request)
                             }
 
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                super.onPageFinished(view, url)
+                                if (!url.isNullOrBlank()) {
+                                    currentUrl = url
+                                    addressInput = url
+                                }
+                            }
+
                             override fun shouldOverrideUrlLoading(
                                 view: WebView?,
                                 request: WebResourceRequest?
@@ -611,9 +631,10 @@ fun AdblockBrowserScreen(
                     }
                 },
                 update = { webView ->
-                    if (webView.url != currentUrl && currentUrl.startsWith("http", ignoreCase = true)) {
+                    if (initialUrl != lastRequestedUrl && initialUrl.startsWith("http", ignoreCase = true)) {
+                        lastRequestedUrl = initialUrl
                         val headers = if (prefs.sendGpcHeader) mapOf("Sec-GPC" to "1") else emptyMap()
-                        webView.loadUrl(currentUrl, headers)
+                        webView.loadUrl(initialUrl, headers)
                     }
                 }
             )
