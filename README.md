@@ -1,37 +1,36 @@
 # Bynox
 
-A dark-themed, open-source download manager for **Android**, **Windows**, and **Linux** — powered by a **Rust core engine** (`rust/bynox-core`) and **Kotlin / Jetpack Compose** UI.
+A dark-themed, open-source download manager for **Android**, **Windows**, **Linux**, and **macOS** — powered by a modular **Rust core engine** (`rust/bynox-core`).
 
 ## What's Inside
 
-- **Android App (`app/`)**
-  - **Transfers tab:** Dark Material 3 UI, `FilterPill` categories, multi-select batch actions, `TransferDetailScreen`, persistent task queue across restarts
-  - **HTTP Background Service (`DownloadService.kt`):** Foreground `dataSync` service with **HTTP `Range` pause/resume**, live **speed limit throttling**, **Wi-Fi-only gate**, Scoped Storage safe partial files (`filesDir/partial/`)
-  - **Share & Magnet Intents:** Open `magnet:` links and share URLs from YouTube, Instagram, X, Chrome straight into Bynox
-  - **Search & RSS Feeds tab:** Multi-source search launcher (Internet Archive, GitHub, Linux Tracker, Nyaa, OpenSubtitles) + RSS watch rules with quality filters
-  - **Built-in Ad-Blocking Browser tab:** Real Android `WebView` with ad/tracker blocking, per-site shield toggle, popup blocking, `Sec-GPC: 1` header, and floating media/stream grabber for `.m3u8`/`.mpd`/`.mp4`/`.apk`/`.zip`/`magnet:`
-  - **Settings tab:** Wi-Fi-only, Charging-only, Boost Mode (Wi-Fi + mobile data cap), default speed limit, Theme selector (OLED/Dim/Light), Adblock/GPC toggles, **secret-free JSON backup export & share**
-  - **Safe Rust JNI Bridge (`BynoxNative.kt` + `app/src/main/cpp/bynox_jni.c`):** Loads `libbynox_core.so` + `libbynox_jni.so` when bundled, gracefully degrades otherwise
-- **Rust Core Engine (`rust/bynox-core` + `rust/bynox-cli`)**
-  - Multi-segment HTTP Range downloader + `.bynox.part` sidecar + token-bucket limiter + link relink
-  - Magnet URI & Bencode `.torrent` parser + selective file priority + streaming piece planner
-  - HLS (`.m3u8`) & DASH (`.mpd`) parsers + audio language selector
-  - Video/Photo platform classifier & `yt-dlp` command builder
-  - EasyList/hosts/cosmetic Adblock engine, RSS 2.0/Atom parser, OpenSubtitles 64 KB fingerprint hasher, SRT cue parser, Debrid state machine, multi-source search ranker, policy/schedule gates, backup/restore JSON, weekly stats
+### Desktop App — Windows / Linux / macOS (`rust/crates/bynox-desktop` + `desktop/browser-extension`)
+- **Multi-Network Bandwidth Aggregation:** Combine Wi-Fi, Ethernet, USB tethered phone, and VPN adapters in parallel (`curl.exe --interface <ip>` socket binding on Windows), enable/disable adapters mid-download, custom adapter names & colors, dynamic chunk queue, tail-chunk racing (hedging), adaptive stream tuning, and per-network speed limits
+- **Browser Integration:** Manifest V3 extension (`desktop/browser-extension/`) for Chrome, Edge, Brave, and Firefox capturing downloads & right-click links with authenticated Cookie/Referer/UA headers, excluded domains, and min-file-size filter
+- **Download Management:** Multi-connection HTTP/HTTPS Range pause & resume across restarts, expired link swap (relink), queue ordering & max concurrency, bulk actions, auto category folders (`Videos`, `Music`, `Documents`, `Archives`, `Programs`, `Torrents`), magnet / `.torrent` / Usenet `.nzb` parsing
+- **Bandwidth Controls & Scheduler:** Global & per-network speed limits, one-click **Slow Mode** for calls/streaming, Daily/Weekly/Monthly data allowances, and day-of-week + time-window scheduler
+- **Windows Build:** [`.github/workflows/windows-build.yml`](.github/workflows/windows-build.yml) builds standalone `Bynox.exe` and `Bynox-Windows-x64.zip` (with `browser-extension/`) automatically on `desktop-v*` tags
 
-## Running Rust Core Locally
+### Android App (`app/`)
+- **Transfers tab:** Dark Material 3 UI, `FilterPill` categories, multi-select batch actions, `TransferDetailScreen`, system Back navigation (`BackHandler`), persistent task queue across restarts
+- **Background Service (`DownloadService.kt`):** Foreground `dataSync` service with HTTP `Range` pause/resume, live speed-limit throttling, Wi-Fi-only gate, and Scoped Storage safe partial files
+- **Search & RSS Feeds, Settings & Backup, Ad-blocking Browser:** Multi-source search launcher, RSS watch rules, Boost Mode, OLED/Dim/Light theme selector, secret-free JSON backup, and WebView ad/tracker blocker with `.m3u8`/`.mpd`/`.mp4` stream grabber
+- **Rust JNI Bridge:** `BynoxNative.kt` + `app/src/main/cpp/bynox_jni.c` (`libbynox_core.so` + `libbynox_jni.so` for `arm64-v8a`, `armeabi-v7a`, `x86_64`)
+
+### Rust Core Engine (`rust/bynox-core` + `rust/bynox-cli`)
+- Multi-segment HTTP Range downloader, `.bynox.part` sidecar, token-bucket limiter, link relink
+- Multi-network adapter discovery, weighted chunk queue + hedging, adaptive stream tuning, data allowances, day/time scheduler, Slow Mode
+- Magnet & Bencode `.torrent` parser, Usenet `.nzb` linear-time parser, category organizer
+- HLS (`.m3u8`) & DASH (`.mpd`) parsers, video/photo platform classifier, ad-block filter engine, RSS 2.0/Atom parser, OpenSubtitles 64 KB hasher, SRT cue parser, debrid state machine, multi-source search ranker, secret-free backup JSON
+
+## Running Locally
 
 ```bash
 cd rust
 cargo test
 cargo run -p bynox-cli -- demo
+cargo run -p bynox-desktop
 ```
-
-## Building Android APK
-
-Push to GitHub — [`.github/workflows/android-build.yml`](.github/workflows/android-build.yml) automatically runs `cargo test`, cross-compiles `libbynox_core.so` + `libbynox_jni.so` for `arm64-v8a`, `armeabi-v7a`, and `x86_64`, builds `app-debug.apk`, and uploads it as a downloadable artifact.
-
-To wire live `librqbit`, `reqwest`/`rustls`, `adblock-rust`, `aes`/`cbc`, and `mp3lame-sys` on a machine with `crates.io` access, see [`rust/android/bynox-bridge/Cargo.android.toml.example`](rust/android/bynox-bridge/Cargo.android.toml.example).
 
 ## License
 

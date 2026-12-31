@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Download with Bynox",
+  "version": "1.0.0",
+  "description": "Send links and capture browser downloads directly into Bynox Desktop with authenticated session headers.",
+  "permissions": ["downloads", "contextMenus", "cookies", "storage"],
+  "host_permissions": ["http://127.0.0.1:47621/*", "<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Download with Bynox"
+  }
+}

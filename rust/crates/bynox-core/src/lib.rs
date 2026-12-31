@@ -1,3 +1,4 @@
+pub mod categories;
 pub mod debrid;
 pub mod engine;
 pub mod error;
@@ -5,6 +6,8 @@ pub mod ffi;
 pub mod filters;
 pub mod http_dl;
 pub mod media;
+pub mod multi_net;
+pub mod nzb;
 pub mod policy;
 pub mod rss;
 pub mod search;
@@ -393,5 +396,73 @@ mod tests {
         assert!(added.contains("\"ok\":true"));
         let snap = handle_command_json(r#"{"op":"snapshot"}"#);
         assert!(snap.contains("filterPills"));
+    }
+
+    #[test]
+    fn multi_net_nzb_and_categories() {
+        use crate::categories::{resolve_output_path, DownloadCategory};
+        use crate::multi_net::{
+            tune_stream_count, AllowancePeriod, ChunkPlanner, DataAllowance, DayTimeSchedule,
+            SlowModeConfig,
+        };
+        use crate::nzb::parse_nzb;
+        use std::path::Path;
+
+        let mut planner = ChunkPlanner::new(1024 * 1024, 2, true);
+        let c1 = planner.claim_next("wifi").unwrap();
+        let c2 = planner.claim_next("usb").unwrap();
+        assert_ne!(c1.index, c2.index);
+        assert!(planner.mark_completed(c1.index, "wifi"));
+        assert!(planner.mark_completed(c2.index, "usb"));
+        while let Some(c) = planner.claim_next("wifi") {
+            planner.mark_completed(c.index, "wifi");
+            if planner.all_completed() {
+                break;
+            }
+        }
+        assert!(planner.all_completed());
+
+        assert_eq!(tune_stream_count(4, 1500, 1000, 0.0, 1, 8), 5);
+        assert_eq!(tune_stream_count(4, 1000, 1000, 0.5, 1, 8), 3);
+
+        let slow = SlowModeConfig {
+            enabled: true,
+            limit_bytes_per_sec: 256 * 1024,
+        };
+        assert_eq!(slow.effective_limit(0), 256 * 1024);
+        assert_eq!(slow.effective_limit(1024 * 1024), 256 * 1024);
+
+        let mut allowance = DataAllowance {
+            enabled: true,
+            period: AllowancePeriod::Daily,
+            limit_bytes: 1000,
+            used_bytes: 800,
+        };
+        assert!(allowance.can_transfer(200));
+        assert!(!allowance.can_transfer(201));
+        allowance.record(200);
+        assert_eq!(allowance.remaining(), 0);
+
+        let sched = DayTimeSchedule {
+            enabled: true,
+            days_mask: 0b0000_0001, // Monday only
+            start_minute: 23 * 60,
+            end_minute: 6 * 60,
+        };
+        assert!(sched.allows(0, 23 * 60 + 15));
+        assert!(sched.allows(0, 5 * 60));
+        assert!(!sched.allows(1, 23 * 60 + 15));
+
+        let nzb_xml = r#"<?xml version="1.0"?><nzb><file subject='Release "demo.mkv" (1/2)'><groups><group>alt.binaries.test</group></groups><segments><segment bytes="512" number="2">id2@news</segment><segment bytes="1024" number="1">id1@news</segment></segments></file></nzb>"#;
+        let doc = parse_nzb(nzb_xml).unwrap();
+        assert_eq!(doc.files.len(), 1);
+        assert_eq!(doc.files[0].filename, "demo.mkv");
+        assert_eq!(doc.files[0].segments[0].number, 1);
+        assert_eq!(doc.total_bytes, 1536);
+
+        assert_eq!(DownloadCategory::from_filename("movie.mkv"), DownloadCategory::Videos);
+        assert_eq!(DownloadCategory::from_filename("setup.exe"), DownloadCategory::Programs);
+        let out = resolve_output_path(Path::new("Downloads"), "song.mp3", true);
+        assert_eq!(out, Path::new("Downloads").join("Music").join("song.mp3"));
     }
 }

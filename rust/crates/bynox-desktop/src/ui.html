@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Bynox Desktop</title>
+<style>
+  :root {
+    --bg: #0A0B0F;
+    --panel: #101219;
+    --card: #14161F;
+    --pill: #1A1D28;
+    --border: #262A3A;
+    --accent: #B4A5F8;
+    --cyan: #2DD4BF;
+    --lime: #A3E635;
+    --coral: #F87171;
+    --amber: #F59E0B;
+    --text: #F3F4F6;
+    --muted: #8E95A5;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 13.5px; overflow: hidden; }
+  .shell { display: grid; grid-template-columns: 230px 1fr; height: 100vh; }
+  .sidebar { background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 18px 12px; gap: 6px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 18px; }
+  .brand-mark { width: 32px; height: 32px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), var(--cyan)); display: grid; place-items: center; color: #0A0B0F; font-weight: 800; font-size: 16px; }
+  .brand-title { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand-sub { font-size: 10.5px; color: var(--muted); }
+  .nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; background: transparent; border: 1px solid transparent; color: var(--muted); padding: 10px 12px; border-radius: 11px; cursor: pointer; font-size: 13.5px; font-weight: 500; text-align: left; transition: all 0.14s ease; }
+  .nav-btn:hover { background: var(--pill); color: var(--text); }
+  .nav-btn.active { background: rgba(180,165,248,0.14); border-color: rgba(180,165,248,0.32); color: var(--text); }
+  .nav-badge { margin-left: auto; background: var(--pill); color: var(--muted); padding: 2px 7px; border-radius: 99px; font-size: 11px; }
+  .nav-btn.active .nav-badge { background: rgba(180,165,248,0.22); color: var(--accent); }
+  .sidebar-footer { margin-top: auto; border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .speed-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+  .speed-row { display: flex; justify-content: space-between; align-items: baseline; }
+  .speed-val { font-size: 16px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .slow-toggle { display: flex; align-items: center; justify-content: space-between; background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 9px 12px; border-radius: 12px; cursor: pointer; font-size: 12.5px; }
+  .slow-toggle.on { border-color: var(--amber); background: rgba(245,158,11,0.12); color: var(--amber); }
+
+  .main { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  .topbar { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-bottom: 1px solid var(--border); background: var(--bg); }
+  .topbar h1 { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+  .search-input { flex: 1; max-width: 340px; margin-left: auto; background: var(--card); border: 1px solid var(--border); color: var(--text); border-radius: 10px; padding: 8px 12px; font-size: 13px; outline: none; }
+  .search-input:focus { border-color: var(--accent); }
+  .btn { background: var(--pill); border: 1px solid var(--border); color: var(--text); padding: 8px 14px; border-radius: 10px; font-weight: 600; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn:hover { border-color: var(--muted); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #0A0B0F; }
+  .btn-primary:hover { opacity: 0.92; }
+  .btn-danger { background: rgba(248,113,113,0.14); border-color: rgba(248,113,113,0.35); color: var(--coral); }
+  .btn-sm { padding: 5px 10px; font-size: 11.5px; border-radius: 8px; }
+
+  .content { flex: 1; overflow-y: auto; padding: 18px 22px 28px; display: flex; flex-direction: column; gap: 14px; }
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pill { background: var(--pill); border: 1px solid var(--border); color: var(--muted); padding: 6px 12px; border-radius: 99px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+  .pill.active { background: var(--accent); border-color: var(--accent); color: #0A0B0F; }
+  .batch-bar { background: rgba(180,165,248,0.1); border: 1px solid rgba(180,165,248,0.3); border-radius: 12px; padding: 10px 14px; display: flex; align-items: center; gap: 10px; }
+
+  .task-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; transition: border-color 0.14s ease; }
+  .task-card:hover { border-color: #3B4158; }
+  .task-head { display: flex; align-items: center; gap: 12px; }
+  .task-title { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; cursor: pointer; }
+  .task-meta { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); align-items: center; }
+  .tag { padding: 2px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 600; background: var(--pill); border: 1px solid var(--border); text-transform: uppercase; letter-spacing: 0.03em; }
+  .tag-cyan { color: var(--cyan); border-color: rgba(45,212,191,0.35); background: rgba(45,212,191,0.1); }
+  .tag-lime { color: var(--lime); border-color: rgba(163,230,53,0.35); background: rgba(163,230,53,0.1); }
+  .tag-coral { color: var(--coral); border-color: rgba(248,113,113,0.35); background: rgba(248,113,113,0.1); }
+  .tag-amber { color: var(--amber); border-color: rgba(245,158,11,0.35); background: rgba(245,158,11,0.1); }
+  .progress-wrap { height: 7px; background: #1D2030; border-radius: 99px; overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--cyan)); border-radius: 99px; transition: width 0.25s ease; }
+  .chunk-grid { display: flex; gap: 2px; height: 6px; }
+  .chunk-cell { flex: 1; border-radius: 2px; background: #1E2232; }
+  .chunk-cell.c1 { background: var(--amber); }
+  .chunk-cell.c2 { background: var(--cyan); }
+  .net-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .net-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text); background: var(--pill); border: 1px solid var(--border); border-radius: 99px; padding: 2px 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .card h3 { font-size: 14.5px; font-weight: 700; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+  .input, select, textarea { background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 10px; padding: 8px 11px; font-size: 13px; outline: none; width: 100%; font-family: inherit; }
+  .input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .spacer { flex: 1; }
+  .muted { color: var(--muted); font-size: 12px; line-height: 1.45; }
+  .days { display: flex; gap: 6px; flex-wrap: wrap; }
+  .day-btn { padding: 5px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 600; }
+  .day-btn.on { background: var(--accent); border-color: var(--accent); color: #0A0B0F; }
+  .empty { text-align: center; padding: 64px 24px; color: var(--muted); }
+
+  .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.68); display: none; place-items: center; z-index: 40; padding: 20px; }
+  .backdrop.open { display: grid; }
+  .modal { background: var(--card); border: 1px solid var(--border); border-radius: 18px; width: min(560px, 100%); max-height: 90vh; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .drawer-back { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; justify-content: flex-end; z-index: 45; }
+  .drawer-back.open { display: flex; }
+  .drawer { width: min(460px, 100%); height: 100%; background: var(--panel); border-left: 1px solid var(--border); padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .toast { position: fixed; bottom: 20px; right: 20px; background: var(--card); border: 1px solid var(--accent); color: var(--text); padding: 10px 16px; border-radius: 12px; font-size: 12.5px; z-index: 60; display: none; }
+  .toast.show { display: block; }
+  code { background: var(--bg); border: 1px solid var(--border); padding: 2px 6px; border-radius: 6px; font-family: Consolas, monospace; font-size: 11.5px; color: var(--cyan); }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">B</div>
+      <div>
+        <div class="brand-title">Bynox</div>
+        <div class="brand-sub" id="platformLabel">Desktop • Rust Core</div>
+      </div>
+    </div>
+
+    <button class="nav-btn active" data-view="transfers">Transfers <span class="nav-badge" id="navTotal">0</span></button>
+    <button class="nav-btn" data-view="networks">Networks <span class="nav-badge" id="navNets">0</span></button>
+    <button class="nav-btn" data-view="bandwidth">Bandwidth &amp; Schedule</button>
+    <button class="nav-btn" data-view="browser">Browser Capture</button>
+    <button class="nav-btn" data-view="backup">Backup &amp; About</button>
+
+    <div class="sidebar-footer">
+      <div class="speed-card">
+        <div class="speed-row"><span class="muted">Combined Speed</span><span class="speed-val" id="totalSpeed">0 B/s</span></div>
+        <div class="muted" id="limitLabel" style="margin-top:3px;">Limit: Unlimited</div>
+      </div>
+      <button class="slow-toggle" id="slowModeBtn">
+        <span>Slow Mode (Calls)</span>
+        <strong id="slowModeText">OFF</strong>
+      </button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h1 id="viewTitle">Transfers</h1>
+      <input class="search-input" id="searchInput" placeholder="Filter downloads..." />
+      <button class="btn btn-primary" id="newDownloadBtn">+ New Download</button>
+    </header>
+
+    <section class="content" id="view-transfers">
+      <div class="pills" id="filterPills"></div>
+      <div class="batch-bar" id="batchBar" style="display:none;">
+        <strong id="batchCount">0 selected</strong>
+        <button class="btn btn-sm" onclick="bulkAction('resume')">Resume</button>
+        <button class="btn btn-sm" onclick="bulkAction('pause')">Pause</button>
+        <button class="btn btn-sm btn-danger" onclick="bulkRemove()">Remove</button>
+        <span class="spacer"></span>
+        <button class="btn btn-sm" onclick="selectedIds.clear(); render();">Clear</button>
+      </div>
+      <div id="tasksContainer"></div>
+    </section>
+
+    <section class="content" id="view-networks" style="display:none;">
+      <div class="row">
+        <div class="muted" style="flex:1;">Combine Wi-Fi, Ethernet, USB tethered phone, and other adapters in parallel. Each adapter with its own internet connection adds real download speed.</div>
+        <button class="btn" onclick="refreshNetworks()">Refresh Adapters</button>
+      </div>
+      <div class="grid-2" id="networksContainer"></div>
+      <div class="card">
+        <h3>Windows Multi-Network Tip</h3>
+        <div class="muted">
+          If Windows disconnects Wi-Fi when Ethernet is plugged in, open <code>gpedit.msc</code> →
+          <strong>Computer Configuration → Administrative Templates → Network → Windows Connection Manager</strong> →
+          set <strong>Minimize the number of simultaneous connections to the Internet or a Windows domain</strong> to <strong>Disabled</strong>.
+        </div>
+      </div>
+    </section>
+
+    <section class="content" id="view-bandwidth" style="display:none;">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Speed Limits &amp; Engine</h3>
+          <div class="field">
+            <label>Global Speed Limit (KB/s, 0 = Unlimited)</label>
+            <input class="input" type="number" min="0" id="setGlobalLimit" />
+          </div>
+          <div class="field">
+            <label>Slow Mode Cap (KB/s for calls &amp; streaming)</label>
+            <input class="input" type="number" min="16" id="setSlowLimit" />
+          </div>
+          <div class="row">
+            <div class="field" style="flex:1;">
+              <label>Max Concurrent Downloads</label>
+              <input class="input" type="number" min="1" max="16" id="setMaxConc" />
+            </div>
+            <div class="field" style="flex:1;">
+              <label>Default Streams (0 = Auto)</label>
+              <input class="input" type="number" min="0" max="16" id="setStreams" />
+            </div>
+          </div>
+          <label class="row" style="cursor:pointer;"><input type="checkbox" id="setHedge" /> <span>Race slow tail chunks on idle connections (hedging)</span></label>
+          <label class="row" style="cursor:pointer;"><input type="checkbox" id="setOrganize" /> <span>Auto-organize direct downloads into category folders (Videos, Music, Archives...)</span></label>
+          <div class="field">
+            <label>Default Download Folder</label>
+            <input class="input" id="setDownloadDir" />
+          </div>
+          <div><button class="btn btn-primary" onclick="saveSettings()">Save Settings</button></div>
+        </div>
+
+        <div class="card">
+          <h3>Data Allowance &amp; Schedule</h3>
+          <label class="row" style="cursor:pointer;"><input type="checkbox" id="setAllowEnabled" /> <span>Enable data allowance cap</span></label>
+          <div class="row">
+            <div class="field" style="flex:1;">
+              <label>Period</label>
+              <select id="setAllowPeriod">
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+            </div>
+            <div class="field" style="flex:1;">
+              <label>Allowance Limit (GB)</label>
+              <input class="input" type="number" min="1" id="setAllowGb" />
+            </div>
+          </div>
+          <div class="muted" id="allowUsageText">Used: 0 B</div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;">
+          <label class="row" style="cursor:pointer;"><input type="checkbox" id="setSchedEnabled" /> <span>Schedule downloads by time &amp; day</span></label>
+          <div class="row">
+            <div class="field" style="flex:1;"><label>Start Time</label><input class="input" type="time" id="setSchedStart" value="23:00" /></div>
+            <div class="field" style="flex:1;"><label>End Time</label><input class="input" type="time" id="setSchedEnd" value="07:00" /></div>
+          </div>
+          <div class="days" id="dayButtons"></div>
+          <div><button class="btn btn-primary" onclick="saveSettings()">Save Schedule</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="content" id="view-browser" style="display:none;">
+      <div class="card">
+        <h3>Browser Integration</h3>
+        <div class="muted">
+          Load the included <code>browser-extension/</code> folder as an unpacked extension in Chrome, Edge, Brave, or Firefox to capture downloads, send links with cookies/referrer, and bypass small files automatically.
+        </div>
+        <div class="row">
+          <div class="muted">Capture API endpoint: <code>http://127.0.0.1:47621/api/capture</code></div>
+        </div>
+        <div class="field">
+          <label>Skip files smaller than (KB)</label>
+          <input class="input" type="number" min="0" id="setCapMinKb" />
+        </div>
+        <div class="field">
+          <label>Excluded domains (one per line)</label>
+          <textarea rows="4" id="setCapExcluded" placeholder="localhost&#10;internal.company.com"></textarea>
+        </div>
+        <div><button class="btn btn-primary" onclick="saveSettings()">Save Capture Rules</button></div>
+      </div>
+    </section>
+
+    <section class="content" id="view-backup" style="display:none;">
+      <div class="card">
+        <h3>Backup &amp; Diagnostics</h3>
+        <div class="muted">Exports your settings, schedules, adapter colors, and download queue as JSON (API keys and cookies are never included).</div>
+        <div class="row">
+          <button class="btn btn-primary" onclick="downloadBackup()">Download backup.json</button>
+          <span class="muted" id="curlStatus"></span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>About Bynox Desktop</h3>
+        <div class="muted">Open-source multi-network download manager powered by Rust (<code>bynox-core</code> + <code>bynox-desktop</code>). Licensed under <strong>GPL-3.0-or-later</strong>. No ads, no telemetry, no account required.</div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- New Download Modal -->
+<div class="backdrop" id="newModal">
+  <div class="modal">
+    <div class="row"><h3>New Download</h3><span class="spacer"></span><button class="btn btn-sm" onclick="closeModal()">Esc</button></div>
+    <div class="field">
+      <label>URL, Magnet link, or local .torrent / .nzb path</label>
+      <input class="input" id="newUrl" placeholder="https://example.com/archive.zip or magnet:?xt=..." />
+    </div>
+    <div class="row">
+      <div class="field" style="flex:1;">
+        <label>Custom Filename (optional)</label>
+        <input class="input" id="newName" placeholder="Auto-detect from server" />
+      </div>
+      <div class="field" style="width:130px;">
+        <label>Streams</label>
+        <select id="newStreams">
+          <option value="0">Auto</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="4">4</option>
+          <option value="8">8</option>
+          <option value="16">16</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label>Networks to combine</label>
+      <div class="pills" id="newNetChecks"></div>
+    </div>
+    <details>
+      <summary class="muted" style="cursor:pointer;">Browser session headers (optional Cookie / Referer)</summary>
+      <div class="field" style="margin-top:8px;"><label>Cookie Header</label><input class="input" id="newCookies" placeholder="session=..." /></div>
+      <div class="field" style="margin-top:8px;"><label>Referer URL</label><input class="input" id="newReferer" placeholder="https://..." /></div>
+    </details>
+    <div class="row">
+      <span class="spacer"></span>
+      <button class="btn" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitNewDownload()">Start Download</button>
+    </div>
+  </div>
+</div>
+
+<!-- Detail Drawer -->
+<div class="drawer-back" id="detailDrawer" onclick="if(event.target===this) closeDrawer();">
+  <div class="drawer" id="drawerBody"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const DAY_NAMES = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+let state = { tasks: [], adapters: [], settings: {} };
+let currentView = "transfers";
+let activeFilter = "all";
+let selectedIds = new Set();
+let activeDetailId = null;
+let settingsLoaded = false;
+
+function fmtBytes(b) {
+  b = Number(b || 0);
+  if (b <= 0) return "0 B";
+  const u = ["B","KB","MB","GB","TB"];
+  let i = 0;
+  while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+  return (i === 0 ? b.toFixed(0) : b.toFixed(b >= 10 ? 1 : 2)) + " " + u[i];
+}
+function fmtEta(t) {
+  if (!t.totalBytes || !t.speedBps || t.downloadedBytes >= t.totalBytes) return "--";
+  const sec = Math.round((t.totalBytes - t.downloadedBytes) / t.speedBps);
+  if (sec < 60) return sec + "s";
+  if (sec < 3600) return Math.floor(sec/60) + "m " + (sec%60) + "s";
+  return Math.floor(sec/3600) + "h " + Math.floor((sec%3600)/60) + "m";
+}
+function minToTime(m) {
+  const h = String(Math.floor(m/60)).padStart(2,"0");
+  const mm = String(m%60).padStart(2,"0");
+  return `${h}:${mm}`;
+}
+function timeToMin(v) {
+  const [h, m] = (v || "00:00").split(":").map(Number);
+  return (h||0)*60 + (m||0);
+}
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 2600);
+}
+async function api(path, body) {
+  const opts = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
+  const res = await fetch(path, opts);
+  return res.json();
+}
+
+function setView(view) {
+  currentView = view;
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+  ["transfers","networks","bandwidth","browser","backup"].forEach(v => {
+    document.getElementById("view-" + v).style.display = v === view ? "flex" : "none";
+  });
+  const titles = { transfers:"Transfers", networks:"Networks", bandwidth:"Bandwidth & Schedule", browser:"Browser Capture", backup:"Backup & About" };
+  document.getElementById("viewTitle").textContent = titles[view] || view;
+}
+document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => setView(b.dataset.view));
+
+document.getElementById("newDownloadBtn").onclick = openModal;
+document.getElementById("searchInput").oninput = () => renderTasks();
+document.getElementById("slowModeBtn").onclick = async () => {
+  await api("/api/settings", { slowModeEnabled: !state.settings.slowModeEnabled });
+  toast(!state.settings.slowModeEnabled ? "Slow Mode ON" : "Slow Mode OFF");
+  poll();
+};
+
+function openModal() {
+  const box = document.getElementById("newNetChecks");
+  box.innerHTML = state.adapters.map(a => `
+    <label class="pill ${a.enabled ? 'active' : ''}" style="cursor:pointer;">
+      <input type="checkbox" class="new-net-cb" value="${a.id}" ${a.enabled ? 'checked' : ''} style="display:none;" onchange="this.parentElement.classList.toggle('active',this.checked)">
+      <span class="dot" style="background:${a.colorHex}"></span>${a.displayName}
+    </label>`).join("");
+  document.getElementById("newModal").classList.add("open");
+  document.getElementById("newUrl").focus();
+}
+function closeModal() { document.getElementById("newModal").classList.remove("open"); }
+function closeDrawer() { activeDetailId = null; document.getElementById("detailDrawer").classList.remove("open"); }
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { closeModal(); closeDrawer(); }
+});
+
+async function submitNewDownload() {
+  const url = document.getElementById("newUrl").value.trim();
+  if (!url) return toast("Enter a URL, magnet, or file path");
+  const networks = [...document.querySelectorAll(".new-net-cb:checked")].map(i => i.value);
+  const resp = await api("/api/tasks", {
+    url,
+    filename: document.getElementById("newName").value.trim(),
+    streams: Number(document.getElementById("newStreams").value),
+    networks,
+    cookies: document.getElementById("newCookies").value.trim(),
+    referer: document.getElementById("newReferer").value.trim(),
+  });
+  if (resp.ok) {
+    document.getElementById("newUrl").value = "";
+    document.getElementById("newName").value = "";
+    closeModal();
+    setView("transfers");
+    toast("Download added");
+    poll();
+  } else {
+    toast("Error: " + (resp.error || "failed"));
+  }
+}
+
+async function taskAction(action, id, extra = {}) {
+  await api("/api/tasks/action", { action, id, ...extra });
+  poll();
+}
+async function bulkAction(action) {
+  for (const id of selectedIds) await api("/api/tasks/action", { action, id });
+  poll();
+}
+async function bulkRemove() {
+  for (const id of selectedIds) await api("/api/tasks/action", { action: "remove", id, deleteFile: false });
+  selectedIds.clear();
+  poll();
+}
+async function refreshNetworks() {
+  await api("/api/networks/refresh", {});
+  toast("Adapters refreshed");
+  poll();
+}
+async function updateAdapter(id, patch) {
+  await api("/api/networks/update", { id, ...patch });
+  poll();
+}
+function loadSettingsForm() {
+  const s = state.settings;
+  document.getElementById("setGlobalLimit").value = Math.round((s.globalSpeedLimitBps || 0) / 1024);
+  document.getElementById("setSlowLimit").value = Math.round((s.slowModeLimitBps || 524288) / 1024);
+  document.getElementById("setMaxConc").value = s.maxConcurrent || 3;
+  document.getElementById("setStreams").value = s.defaultStreams || 0;
+  document.getElementById("setHedge").checked = !!s.hedgeEnabled;
+  document.getElementById("setOrganize").checked = !!s.organizeByCategory;
+  document.getElementById("setDownloadDir").value = s.downloadDir || "";
+  document.getElementById("setAllowEnabled").checked = !!s.allowanceEnabled;
+  document.getElementById("setAllowPeriod").value = s.allowancePeriod || "daily";
+  document.getElementById("setAllowGb").value = Math.max(1, Math.round((s.allowanceLimitBytes || 5368709120) / (1024**3)));
+  document.getElementById("setSchedEnabled").checked = !!s.scheduleEnabled;
+  document.getElementById("setSchedStart").value = minToTime(s.scheduleStartMinute ?? 1380);
+  document.getElementById("setSchedEnd").value = minToTime(s.scheduleEndMinute ?? 420);
+  document.getElementById("setCapMinKb").value = Math.round((s.captureMinBytes || 0) / 1024);
+  document.getElementById("setCapExcluded").value = (s.captureExcludedHosts || []).join("\n");
+  renderDayButtons(s.scheduleDaysMask ?? 127);
+  settingsLoaded = true;
+}
+function renderDayButtons(mask) {
+  const el = document.getElementById("dayButtons");
+  el.innerHTML = DAY_NAMES.map((d, i) => `<button type="button" class="day-btn ${(mask & (1<<i)) ? 'on' : ''}" data-bit="${1<<i}" onclick="this.classList.toggle('on')">${d}</button>`).join("");
+}
+async function saveSettings() {
+  const daysMask = [...document.querySelectorAll(".day-btn.on")].reduce((acc, b) => acc | Number(b.dataset.bit), 0);
+  await api("/api/settings", {
+    globalSpeedLimitBps: Math.max(0, Number(document.getElementById("setGlobalLimit").value)) * 1024,
+    slowModeLimitBps: Math.max(16, Number(document.getElementById("setSlowLimit").value)) * 1024,
+    maxConcurrent: Number(document.getElementById("setMaxConc").value),
+    defaultStreams: Number(document.getElementById("setStreams").value),
+    hedgeEnabled: document.getElementById("setHedge").checked,
+    organizeByCategory: document.getElementById("setOrganize").checked,
+    downloadDir: document.getElementById("setDownloadDir").value.trim(),
+    allowanceEnabled: document.getElementById("setAllowEnabled").checked,
+    allowancePeriod: document.getElementById("setAllowPeriod").value,
+    allowanceLimitBytes: Math.max(1, Number(document.getElementById("setAllowGb").value)) * (1024**3),
+    scheduleEnabled: document.getElementById("setSchedEnabled").checked,
+    scheduleStartMinute: timeToMin(document.getElementById("setSchedStart").value),
+    scheduleEndMinute: timeToMin(document.getElementById("setSchedEnd").value),
+    scheduleDaysMask: daysMask,
+    captureMinBytes: Math.max(0, Number(document.getElementById("setCapMinKb").value)) * 1024,
+    captureExcludedHosts: document.getElementById("setCapExcluded").value.split("\n").map(x => x.trim()).filter(Boolean)
+  });
+  toast("Settings saved");
+  poll();
+}
+async function downloadBackup() {
+  const data = await api("/api/backup");
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "bynox-desktop-backup.json";
+  a.click();
+  toast("Backup exported");
+}
+
+function statusTagClass(st) {
+  if (st === "downloading") return "tag-cyan";
+  if (st === "completed") return "tag-lime";
+  if (st === "failed") return "tag-coral";
+  if (st === "queued" || st === "scheduled") return "tag-amber";
+  return "";
+}
+function adapterColor(id) {
+  const a = state.adapters.find(x => x.id === id);
+  return a ? a.colorHex : "#B4A5F8";
+}
+function adapterName(id) {
+  const a = state.adapters.find(x => x.id === id);
+  return a ? a.displayName : id;
+}
+
+function renderTasks() {
+  const q = document.getElementById("searchInput").value.trim().toLowerCase();
+  const counts = {
+    all: state.tasks.length,
+    downloading: state.tasks.filter(t => t.status === "downloading").length,
+    queued: state.tasks.filter(t => t.status === "queued").length,
+    paused: state.tasks.filter(t => t.status === "paused").length,
+    completed: state.tasks.filter(t => t.status === "completed").length,
+    failed: state.tasks.filter(t => t.status === "failed").length,
+  };
+  document.getElementById("filterPills").innerHTML = [
+    ["all","All"],["downloading","Active"],["queued","Queued"],["paused","Paused"],["completed","Done"],["failed","Failed"]
+  ].map(([k, lbl]) => `<button class="pill ${activeFilter===k?'active':''}" onclick="activeFilter='${k}';renderTasks();">${lbl} (${counts[k]})</button>`).join("");
+
+  const batch = document.getElementById("batchBar");
+  batch.style.display = selectedIds.size ? "flex" : "none";
+  document.getElementById("batchCount").textContent = selectedIds.size + " selected";
+
+  const filtered = state.tasks.filter(t => (activeFilter === "all" || t.status === activeFilter) && (!q || t.title.toLowerCase().includes(q)));
+  const box = document.getElementById("tasksContainer");
+  if (!filtered.length) {
+    box.innerHTML = `<div class="empty"><h3 style="color:var(--text);margin-bottom:6px;">No downloads here</h3><div>Click <strong>+ New Download</strong> to combine your internet connections and download faster.</div></div>`;
+    return;
+  }
+  box.innerHTML = filtered.map(t => {
+    const pct = t.totalBytes > 0 ? Math.min(100, (t.downloadedBytes / t.totalBytes) * 100) : (t.status === "completed" ? 100 : 0);
+    const chips = Object.entries(t.adapterBytes || {}).map(([aid, bytes]) =>
+      `<span class="net-chip"><span class="dot" style="background:${adapterColor(aid)}"></span>${adapterName(aid)}: ${fmtBytes(bytes)}</span>`
+    ).join("");
+    const chunks = (t.chunkStates || []).length
+      ? `<div class="chunk-grid">${t.chunkStates.map(c => `<div class="chunk-cell ${c===1?'c1':c===2?'c2':''}"></div>`).join("")}</div>`
+      : `<div class="progress-wrap"><div class="progress-fill" style="width:${pct.toFixed(1)}%"></div></div>`;
+    const toggleBtn = t.status === "downloading"
+      ? `<button class="btn btn-sm" onclick="taskAction('pause',${t.id})">Pause</button>`
+      : (t.status !== "completed" ? `<button class="btn btn-sm btn-primary" onclick="taskAction('resume',${t.id})">${t.status==='failed'?'Retry':'Resume'}</button>` : "");
+    return `<div class="task-card">
+      <div class="task-head">
+        <input type="checkbox" ${selectedIds.has(t.id)?'checked':''} onchange="if(this.checked)selectedIds.add(${t.id});else selectedIds.delete(${t.id});renderTasks();" />
+        <div class="task-title" onclick="openDetail(${t.id})">${t.title}</div>
+        <span class="tag ${statusTagClass(t.status)}">${t.status}</span>
+        ${toggleBtn}
+        <button class="btn btn-sm" onclick="taskAction('moveUp',${t.id})" title="Move up">↑</button>
+        <button class="btn btn-sm" onclick="taskAction('openFolder',${t.id})">Folder</button>
+      </div>
+      ${chunks}
+      <div class="task-meta">
+        <span>${fmtBytes(t.downloadedBytes)} / ${t.totalBytes ? fmtBytes(t.totalBytes) : '--'} (${pct.toFixed(1)}%)</span>
+        <span style="color:var(--cyan);font-weight:600;">${fmtBytes(t.speedBps)}/s</span>
+        <span>ETA: ${fmtEta(t)}</span>
+        <span class="tag">${t.category}</span>
+        <span>${t.statusMessage || ''}</span>
+      </div>
+      ${chips ? `<div class="net-chips">${chips}</div>` : ''}
+    </div>`;
+  }).join("");
+}
+
+function renderNetworks() {
+  document.getElementById("networksContainer").innerHTML = state.adapters.map(a => `
+    <div class="card">
+      <div class="row">
+        <span class="dot" style="background:${a.colorHex};width:12px;height:12px;"></span>
+        <strong style="flex:1;">${a.displayName}</strong>
+        <span class="tag">${a.kind}</span>
+        <label class="row" style="cursor:pointer;font-size:12px;"><input type="checkbox" ${a.enabled?'checked':''} onchange="updateAdapter('${a.id}',{enabled:this.checked})" /> Active</label>
+      </div>
+      <div class="muted">Adapter: ${a.systemName} • IPv4: <code>${a.ipv4 || 'auto'}</code></div>
+      <div class="row">
+        <div class="field" style="flex:1;">
+          <label>Custom Name</label>
+          <input class="input" value="${a.displayName}" onchange="updateAdapter('${a.id}',{displayName:this.value})" />
+        </div>
+        <div class="field" style="width:74px;">
+          <label>Color</label>
+          <input class="input" type="color" value="${a.colorHex}" style="height:36px;padding:3px;" onchange="updateAdapter('${a.id}',{colorHex:this.value})" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Speed Limit (KB/s, 0 = Unlimited)</label>
+        <input class="input" type="number" min="0" value="${Math.round((a.speedLimitBps||0)/1024)}" onchange="updateAdapter('${a.id}',{speedLimitBps:Math.max(0,Number(this.value))*1024})" />
+      </div>
+      <div class="row muted">
+        <span>Live: <strong style="color:${a.colorHex}">${fmtBytes(a.liveSpeedBps)}/s</strong></span>
+        <span class="spacer"></span>
+        <span>Total: ${fmtBytes(a.downloadedBytes)}</span>
+      </div>
+    </div>`).join("");
+}
+
+function openDetail(id) {
+  activeDetailId = id;
+  renderDetail();
+  document.getElementById("detailDrawer").classList.add("open");
+}
+function renderDetail() {
+  if (!activeDetailId) return;
+  const t = state.tasks.find(x => x.id === activeDetailId);
+  if (!t) return closeDrawer();
+  const filesHtml = (t.files || []).length
+    ? `<div class="card"><h3>Files (${t.files.length})</h3>${t.files.map(f => `<div class="row muted"><span style="flex:1;overflow:hidden;text-overflow:ellipsis;">${f.path}</span><span>${fmtBytes(f.size)}</span></div>`).join("")}</div>`
+    : "";
+  document.getElementById("drawerBody").innerHTML = `
+    <div class="row"><h3 style="flex:1;overflow:hidden;text-overflow:ellipsis;">${t.title}</h3><button class="btn btn-sm" onclick="closeDrawer()">Close</button></div>
+    <div class="card">
+      <div class="row"><span class="tag ${statusTagClass(t.status)}">${t.status}</span><span class="tag">${t.kind}</span><span class="tag">${t.category}</span></div>
+      <div class="muted">${fmtBytes(t.downloadedBytes)} / ${t.totalBytes ? fmtBytes(t.totalBytes) : '--'} • ${fmtBytes(t.speedBps)}/s • ETA ${fmtEta(t)}</div>
+      <div class="muted" style="word-break:break-all;">Saved to: <code>${t.outputPath}</code></div>
+      <div class="row">
+        ${t.status === 'downloading'
+          ? `<button class="btn" onclick="taskAction('pause',${t.id})">Pause</button>`
+          : (t.status !== 'completed' ? `<button class="btn btn-primary" onclick="taskAction('resume',${t.id})">Resume / Retry</button>` : '')}
+        <button class="btn" onclick="taskAction('openFolder',${t.id})">Open Folder</button>
+        <button class="btn btn-danger" onclick="taskAction('remove',${t.id},{deleteFile:true});closeDrawer();">Delete File</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Replace Expired Link (Relink)</h3>
+      <input class="input" id="relinkInput" value="${t.url}" />
+      <button class="btn btn-sm btn-primary" onclick="taskAction('relink',${t.id},{newUrl:document.getElementById('relinkInput').value});toast('Link updated');">Update Link</button>
+    </div>
+    <div class="card">
+      <h3>Speed Limit (KB/s, 0 = Unlimited)</h3>
+      <input class="input" type="number" min="0" id="taskLimitInput" value="${Math.round((t.speedLimitBps||0)/1024)}" />
+      <button class="btn btn-sm" onclick="taskAction('limit',${t.id},{limitBps:Math.max(0,Number(document.getElementById('taskLimitInput').value))*1024});toast('Limit updated');">Apply Limit</button>
+    </div>
+    ${filesHtml}
+  `;
+}
+
+function render() {
+  document.getElementById("navTotal").textContent = state.tasks.length;
+  document.getElementById("navNets").textContent = state.adapters.filter(a => a.enabled).length;
+  document.getElementById("totalSpeed").textContent = fmtBytes(state.totalSpeedBps) + "/s";
+  document.getElementById("limitLabel").textContent = "Limit: " + (state.effectiveGlobalLimitBps ? fmtBytes(state.effectiveGlobalLimitBps) + "/s" : "Unlimited");
+  const sm = document.getElementById("slowModeBtn");
+  sm.classList.toggle("on", !!state.settings.slowModeEnabled);
+  document.getElementById("slowModeText").textContent = state.settings.slowModeEnabled ? "ON" : "OFF";
+  document.getElementById("allowUsageText").textContent = `Used: ${fmtBytes(state.settings.allowanceUsedBytes)} / ${fmtBytes(state.settings.allowanceLimitBytes)} (${state.settings.allowancePeriod})`;
+  document.getElementById("curlStatus").textContent = state.hasCurl ? "OS multi-network socket binding (curl --interface): Available" : "Using built-in HTTP/1.1 engine";
+  document.getElementById("platformLabel").textContent = `${state.platform || 'Desktop'} • Rust Core`;
+  renderTasks();
+  renderNetworks();
+  if (activeDetailId) renderDetail();
+}
+
+async function poll() {
+  try {
+    state = await api("/api/state");
+    if (!settingsLoaded) loadSettingsForm();
+    render();
+  } catch (e) {}
+}
+poll();
+setInterval(poll, 700);
+</script>
+</body>
+</html>

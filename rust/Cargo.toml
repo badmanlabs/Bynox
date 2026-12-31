@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/bynox-core",
     "crates/bynox-cli",
+    "crates/bynox-desktop",
 ]
 
 [workspace.package]

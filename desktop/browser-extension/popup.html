@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  body { width: 270px; margin: 0; padding: 14px; background: #0A0B0F; color: #F3F4F6; font-family: "Segoe UI", system-ui, sans-serif; font-size: 13px; }
+  h3 { margin: 0 0 10px; font-size: 15px; color: #B4A5F8; }
+  label { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; cursor: pointer; }
+  input[type=number], textarea { width: 100%; box-sizing: border-box; background: #14161F; border: 1px solid #262A3A; color: #F3F4F6; border-radius: 8px; padding: 6px 8px; font-size: 12px; margin-top: 4px; }
+  button { width: 100%; margin-top: 10px; background: #B4A5F8; color: #0A0B0F; border: none; border-radius: 8px; padding: 8px; font-weight: 700; cursor: pointer; }
+  .hint { color: #8E95A5; font-size: 11px; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <h3>Download with Bynox</h3>
+  <label><input type="checkbox" id="enabled" /> Capture browser downloads</label>
+  <div>
+    <span style="color:#8E95A5;font-size:11px;">Skip files smaller than (KB)</span>
+    <input type="number" id="minKb" min="0" value="1024" />
+  </div>
+  <div style="margin-top:8px;">
+    <span style="color:#8E95A5;font-size:11px;">Excluded domains (one per line)</span>
+    <textarea id="excluded" rows="3" placeholder="example.com"></textarea>
+  </div>
+  <button id="save">Save Rules</button>
+  <div class="hint" id="status">Endpoint: 127.0.0.1:47621</div>
+  <script src="popup.js"></script>
+</body>
+</html>
