@@ -595,7 +595,7 @@ impl eframe::App for BynoxApp {
                     ui.add_space(4.0);
                 }
 
-                ui.with_layout(egui::Layout::bottom_to_top(egui::Align::LEFT), |ui| {
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     // Quick Theme Switcher (OLED / Dim / Light)
                     ui.horizontal(|ui| {
                         for mode in [ThemeMode::Oled, ThemeMode::Dim, ThemeMode::Light] {
