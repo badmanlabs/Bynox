@@ -61,6 +61,80 @@ impl ThemeMode {
     }
 }
 
+const BYNOX_ICON_RGBA: &[u8] = include_bytes!("../assets/bynox_64.rgba");
+const BYNOX_ICON_DIM: u32 = 64;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AccentColor {
+    Violet,
+    Cyan,
+    Blue,
+    Emerald,
+    Rose,
+    Amber,
+}
+
+impl AccentColor {
+    const ALL: [AccentColor; 6] = [
+        AccentColor::Violet,
+        AccentColor::Cyan,
+        AccentColor::Blue,
+        AccentColor::Emerald,
+        AccentColor::Rose,
+        AccentColor::Amber,
+    ];
+
+    fn as_str(&self) -> &'static str {
+        match self {
+            AccentColor::Violet => "violet",
+            AccentColor::Cyan => "cyan",
+            AccentColor::Blue => "blue",
+            AccentColor::Emerald => "emerald",
+            AccentColor::Rose => "rose",
+            AccentColor::Amber => "amber",
+        }
+    }
+
+    fn from_str(s: &str) -> Self {
+        match s {
+            "cyan" => AccentColor::Cyan,
+            "blue" => AccentColor::Blue,
+            "emerald" => AccentColor::Emerald,
+            "rose" => AccentColor::Rose,
+            "amber" => AccentColor::Amber,
+            _ => AccentColor::Violet,
+        }
+    }
+
+    fn label(&self) -> &'static str {
+        match self {
+            AccentColor::Violet => "Violet",
+            AccentColor::Cyan => "Cyan",
+            AccentColor::Blue => "Blue",
+            AccentColor::Emerald => "Emerald",
+            AccentColor::Rose => "Rose",
+            AccentColor::Amber => "Amber",
+        }
+    }
+
+    fn color(&self, is_dark: bool) -> Color32 {
+        match (self, is_dark) {
+            (AccentColor::Violet, true) => Color32::from_rgb(167, 139, 250),
+            (AccentColor::Violet, false) => Color32::from_rgb(109, 40, 217),
+            (AccentColor::Cyan, true) => Color32::from_rgb(34, 211, 238),
+            (AccentColor::Cyan, false) => Color32::from_rgb(8, 145, 178),
+            (AccentColor::Blue, true) => Color32::from_rgb(96, 165, 250),
+            (AccentColor::Blue, false) => Color32::from_rgb(37, 99, 235),
+            (AccentColor::Emerald, true) => Color32::from_rgb(52, 211, 153),
+            (AccentColor::Emerald, false) => Color32::from_rgb(5, 150, 105),
+            (AccentColor::Rose, true) => Color32::from_rgb(251, 113, 133),
+            (AccentColor::Rose, false) => Color32::from_rgb(225, 29, 72),
+            (AccentColor::Amber, true) => Color32::from_rgb(251, 191, 36),
+            (AccentColor::Amber, false) => Color32::from_rgb(217, 119, 6),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Palette {
     is_dark: bool,
@@ -79,55 +153,62 @@ struct Palette {
     muted: Color32,
 }
 
-fn palette_for(mode: ThemeMode) -> Palette {
+fn palette_for(mode: ThemeMode, accent_choice: AccentColor) -> Palette {
+    let is_dark = mode != ThemeMode::Light;
+    let accent = accent_choice.color(is_dark);
+    let on_accent = if !is_dark {
+        Color32::WHITE
+    } else {
+        Color32::from_rgb(10, 11, 15)
+    };
     match mode {
         ThemeMode::Oled => Palette {
             is_dark: true,
             bg: Color32::from_rgb(0, 0, 0),
-            panel: Color32::from_rgb(8, 9, 13),
-            card: Color32::from_rgb(13, 15, 20),
-            pill: Color32::from_rgb(23, 26, 35),
-            border: Color32::from_rgb(35, 39, 54),
-            accent: Color32::from_rgb(180, 165, 248),
-            on_accent: Color32::from_rgb(10, 11, 15),
-            cyan: Color32::from_rgb(45, 212, 191),
+            panel: Color32::from_rgb(9, 10, 15),
+            card: Color32::from_rgb(14, 16, 22),
+            pill: Color32::from_rgb(24, 28, 38),
+            border: Color32::from_rgb(38, 43, 59),
+            accent,
+            on_accent,
+            cyan: Color32::from_rgb(34, 211, 238),
             lime: Color32::from_rgb(163, 230, 53),
-            amber: Color32::from_rgb(245, 158, 11),
+            amber: Color32::from_rgb(251, 191, 36),
             coral: Color32::from_rgb(248, 113, 113),
-            text: Color32::from_rgb(245, 246, 248),
-            muted: Color32::from_rgb(148, 156, 174),
+            text: Color32::from_rgb(246, 247, 250),
+            muted: Color32::from_rgb(148, 158, 178),
         },
         ThemeMode::Dim => Palette {
             is_dark: true,
-            bg: Color32::from_rgb(10, 11, 15),
-            panel: Color32::from_rgb(16, 18, 25),
-            card: Color32::from_rgb(20, 22, 31),
-            pill: Color32::from_rgb(26, 29, 40),
-            border: Color32::from_rgb(38, 42, 58),
-            accent: Color32::from_rgb(180, 165, 248),
-            on_accent: Color32::from_rgb(10, 11, 15),
-            cyan: Color32::from_rgb(45, 212, 191),
+            bg: Color32::from_rgb(11, 13, 20),
+            panel: Color32::from_rgb(16, 19, 29),
+            card: Color32::from_rgb(21, 25, 37),
+            pill: Color32::from_rgb(29, 34, 49),
+            border: Color32::from_rgb(44, 51, 71),
+            accent,
+            on_accent,
+            cyan: Color32::from_rgb(34, 211, 238),
             lime: Color32::from_rgb(163, 230, 53),
-            amber: Color32::from_rgb(245, 158, 11),
+            amber: Color32::from_rgb(251, 191, 36),
             coral: Color32::from_rgb(248, 113, 113),
-            text: Color32::from_rgb(243, 244, 246),
-            muted: Color32::from_rgb(142, 149, 165),
+            text: Color32::from_rgb(243, 245, 249),
+            muted: Color32::from_rgb(148, 160, 184),
         },
         ThemeMode::Light => Palette {
             is_dark: false,
-            bg: Color32::from_rgb(244, 246, 251),
-            panel: Color32::from_rgb(236, 239, 246),
+            bg: Color32::from_rgb(243, 245, 250),
+            panel: Color32::from_rgb(235, 239, 247),
             card: Color32::from_rgb(255, 255, 255),
-            pill: Color32::from_rgb(232, 236, 244),
-            border: Color32::from_rgb(214, 220, 232),
-            accent: Color32::from_rgb(107, 92, 231),
-            on_accent: Color32::WHITE,
-            cyan: Color32::from_rgb(13, 148, 136),
+            pill: Color32::from_rgb(230, 235, 245),
+            border: Color32::from_rgb(212, 219, 232),
+            accent,
+            on_accent,
+            cyan: Color32::from_rgb(8, 145, 178),
             lime: Color32::from_rgb(77, 124, 15),
             amber: Color32::from_rgb(217, 119, 6),
             coral: Color32::from_rgb(220, 38, 38),
             text: Color32::from_rgb(17, 24, 39),
-            muted: Color32::from_rgb(91, 100, 118),
+            muted: Color32::from_rgb(90, 101, 121),
         },
     }
 }
@@ -143,23 +224,35 @@ fn apply_egui_theme(ctx: &egui::Context, p: Palette) {
     visuals.extreme_bg_color = p.bg;
     visuals.faint_bg_color = p.pill;
     visuals.selection.bg_fill = p.accent;
-    visuals.selection.stroke = Stroke::new(1.0, p.on_accent);
-    visuals.window_stroke = Stroke::new(1.0, p.border);
-    visuals.window_rounding = Rounding::same(12.0);
+    visuals.selection.stroke = Stroke::new(1.0_f32, p.on_accent);
+    visuals.window_stroke = Stroke::new(1.0_f32, p.border);
+    visuals.window_rounding = Rounding::same(14.0_f32);
     visuals.widgets.noninteractive.bg_fill = p.card;
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, p.border);
-    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, p.text);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.border);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.text);
     visuals.widgets.inactive.bg_fill = p.pill;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, p.border);
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, p.text);
-    visuals.widgets.inactive.rounding = Rounding::same(8.0);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.text);
+    visuals.widgets.inactive.rounding = Rounding::same(9.0_f32);
     visuals.widgets.hovered.bg_fill = p.pill;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, p.accent);
-    visuals.widgets.hovered.rounding = Rounding::same(8.0);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.2_f32, p.accent);
+    visuals.widgets.hovered.rounding = Rounding::same(9.0_f32);
     visuals.widgets.active.bg_fill = p.accent;
-    visuals.widgets.active.fg_stroke = Stroke::new(1.0, p.on_accent);
-    visuals.widgets.active.rounding = Rounding::same(8.0);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, p.on_accent);
+    visuals.widgets.active.rounding = Rounding::same(9.0_f32);
     ctx.set_visuals(visuals);
+
+    let mut style = (*ctx.style()).clone();
+    style.spacing.item_spacing = Vec2::new(10.0_f32, 10.0_f32);
+    style.spacing.button_padding = Vec2::new(14.0_f32, 8.0_f32);
+    style.spacing.interact_size = Vec2::new(44.0_f32, 34.0_f32);
+    style.spacing.indent = 18.0_f32;
+    style.text_styles.insert(egui::TextStyle::Heading, egui::FontId::proportional(24.0_f32));
+    style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(14.5_f32));
+    style.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(13.5_f32));
+    style.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(12.0_f32));
+    style.text_styles.insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0_f32));
+    ctx.set_style(style);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -184,6 +277,7 @@ enum FilterTab {
 #[derive(Debug, Clone)]
 struct DesktopSettings {
     theme: ThemeMode,
+    accent: AccentColor,
     download_dir: String,
     organize_by_category: bool,
     max_concurrent: usize,
@@ -201,6 +295,7 @@ impl Default for DesktopSettings {
     fn default() -> Self {
         Self {
             theme: ThemeMode::Dim,
+            accent: AccentColor::Violet,
             download_dir: default_downloads_dir().to_string_lossy().to_string(),
             organize_by_category: true,
             max_concurrent: 3,
@@ -315,8 +410,9 @@ impl CoreState {
             .collect::<Vec<_>>()
             .join(",");
         format!(
-            "{{\"version\":1,\"secretsIncluded\":false,\"settings\":{{\"theme\":{},\"downloadDir\":{},\"organizeByCategory\":{},\"maxConcurrent\":{},\"defaultStreams\":{},\"hedgeEnabled\":{},\"globalSpeedLimitBps\":{},\"slowModeEnabled\":{},\"slowModeLimitBps\":{},\"allowanceEnabled\":{},\"allowancePeriod\":{},\"allowanceLimitBytes\":{},\"allowanceUsedBytes\":{},\"scheduleEnabled\":{},\"scheduleStartMinute\":{},\"scheduleEndMinute\":{},\"scheduleDaysMask\":{},\"captureMinBytes\":{},\"captureExcludedHosts\":{}}},\"tasks\":[{tasks_json}]}}",
+            "{{\"version\":1,\"secretsIncluded\":false,\"settings\":{{\"theme\":{},\"accent\":{},\"downloadDir\":{},\"organizeByCategory\":{},\"maxConcurrent\":{},\"defaultStreams\":{},\"hedgeEnabled\":{},\"globalSpeedLimitBps\":{},\"slowModeEnabled\":{},\"slowModeLimitBps\":{},\"allowanceEnabled\":{},\"allowancePeriod\":{},\"allowanceLimitBytes\":{},\"allowanceUsedBytes\":{},\"scheduleEnabled\":{},\"scheduleStartMinute\":{},\"scheduleEndMinute\":{},\"scheduleDaysMask\":{},\"captureMinBytes\":{},\"captureExcludedHosts\":{}}},\"tasks\":[{tasks_json}]}}",
             json_escape(self.settings.theme.as_str()),
+            json_escape(self.settings.accent.as_str()),
             json_escape(&self.settings.download_dir),
             self.settings.organize_by_category,
             self.settings.max_concurrent,
@@ -348,6 +444,9 @@ impl CoreState {
         if let Some(st) = root.get("settings") {
             if let Some(v) = st.get("theme").and_then(|v| v.as_str()) {
                 self.settings.theme = ThemeMode::from_str(v);
+            }
+            if let Some(v) = st.get("accent").and_then(|v| v.as_str()) {
+                self.settings.accent = AccentColor::from_str(v);
             }
             if let Some(v) = st.get("downloadDir").and_then(|v| v.as_str()) {
                 if !v.is_empty() {
@@ -470,11 +569,13 @@ struct BynoxApp {
     new_referer: String,
     new_selected_nets: Vec<String>,
     last_theme: Option<ThemeMode>,
+    last_accent: Option<AccentColor>,
+    logo_texture: Option<egui::TextureHandle>,
     has_curl: bool,
 }
 
 impl BynoxApp {
-    fn new(_cc: &eframe::CreationContext<'_>) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let state = Arc::new(Mutex::new(CoreState::new()));
         let default_nets: Vec<String> = state
             .lock()
@@ -484,6 +585,15 @@ impl BynoxApp {
             .filter(|a| a.enabled)
             .map(|a| a.id.clone())
             .collect();
+        let img = egui::ColorImage::from_rgba_unmultiplied(
+            [BYNOX_ICON_DIM as usize, BYNOX_ICON_DIM as usize],
+            BYNOX_ICON_RGBA,
+        );
+        let logo_texture = Some(cc.egui_ctx.load_texture(
+            "bynox_logo",
+            img,
+            egui::TextureOptions::LINEAR,
+        ));
         spawn_capture_listener(Arc::clone(&state));
         Self {
             state,
@@ -501,6 +611,8 @@ impl BynoxApp {
             new_referer: String::new(),
             new_selected_nets: default_nets,
             last_theme: None,
+            last_accent: None,
+            logo_texture,
             has_curl: has_curl_binary(),
         }
     }
@@ -514,11 +626,15 @@ impl BynoxApp {
 
 impl eframe::App for BynoxApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let theme = self.state.lock().unwrap().settings.theme;
-        let p = palette_for(theme);
-        if self.last_theme != Some(theme) {
+        let (theme, accent) = {
+            let st = self.state.lock().unwrap();
+            (st.settings.theme, st.settings.accent)
+        };
+        let p = palette_for(theme, accent);
+        if self.last_theme != Some(theme) || self.last_accent != Some(accent) {
             apply_egui_theme(ctx, p);
             self.last_theme = Some(theme);
+            self.last_accent = Some(accent);
         }
 
         // Handle Esc key smoothly inside the native app
@@ -552,25 +668,30 @@ impl eframe::App for BynoxApp {
         // LEFT SIDEBAR
         egui::SidePanel::left("sidebar")
             .resizable(false)
-            .exact_width(220.0)
-            .frame(egui::Frame::none().fill(p.panel).inner_margin(14.0).stroke(Stroke::new(1.0, p.border)))
+            .exact_width(252.0)
+            .frame(egui::Frame::none().fill(p.panel).inner_margin(18.0_f32).stroke(Stroke::new(1.0_f32, p.border)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(30.0), egui::Sense::hover());
-                    ui.painter().rect_filled(rect, Rounding::same(9.0), p.accent);
-                    ui.painter().text(
-                        rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        "B",
-                        egui::FontId::proportional(16.0),
-                        p.on_accent,
-                    );
+                    if let Some(tex) = &self.logo_texture {
+                        ui.image((tex.id(), Vec2::splat(40.0_f32)));
+                    } else {
+                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(40.0_f32), egui::Sense::hover());
+                        ui.painter().rect_filled(rect, Rounding::same(11.0_f32), p.accent);
+                        ui.painter().text(
+                            rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            "B",
+                            egui::FontId::proportional(20.0_f32),
+                            p.on_accent,
+                        );
+                    }
+                    ui.add_space(4.0_f32);
                     ui.vertical(|ui| {
-                        ui.label(RichText::new("Bynox").size(17.0).strong().color(p.text));
-                        ui.label(RichText::new("Native • Rust Core").size(10.5).color(p.muted));
+                        ui.label(RichText::new("Bynox").size(20.0_f32).strong().color(p.text));
+                        ui.label(RichText::new("Download Manager  •  v0.3").size(11.5_f32).color(p.muted));
                     });
                 });
-                ui.add_space(16.0);
+                ui.add_space(22.0_f32);
 
                 let nav_items = [
                     (NavView::Transfers, format!("Transfers  ({total_tasks})")),
@@ -582,32 +703,40 @@ impl eframe::App for BynoxApp {
                 for (view, label) in nav_items {
                     let selected = self.view == view;
                     let fill = if selected { p.accent.linear_multiply(0.18) } else { Color32::TRANSPARENT };
-                    let stroke = if selected { Stroke::new(1.0, p.accent) } else { Stroke::NONE };
+                    let stroke = if selected { Stroke::new(1.0_f32, p.accent.linear_multiply(0.55)) } else { Stroke::NONE };
                     let txt_color = if selected { p.text } else { p.muted };
-                    let btn = egui::Button::new(RichText::new(label).color(txt_color).size(13.5))
-                        .fill(fill)
-                        .stroke(stroke)
-                        .rounding(Rounding::same(10.0))
-                        .min_size(Vec2::new(ui.available_width(), 34.0));
+                    let btn = egui::Button::new(
+                        RichText::new(if selected { format!("▌  {label}") } else { format!("   {label}") })
+                            .color(if selected { p.accent } else { txt_color })
+                            .strong()
+                            .size(14.0_f32),
+                    )
+                    .fill(fill)
+                    .stroke(stroke)
+                    .rounding(Rounding::same(11.0_f32))
+                    .min_size(Vec2::new(ui.available_width(), 40.0_f32));
                     if ui.add(btn).clicked() {
                         self.view = view;
                     }
-                    ui.add_space(4.0);
+                    ui.add_space(4.0_f32);
                 }
 
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     // Quick Theme Switcher (OLED / Dim / Light)
                     ui.horizontal(|ui| {
+                        let w = (ui.available_width() - 12.0_f32) / 3.0_f32;
                         for mode in [ThemeMode::Oled, ThemeMode::Dim, ThemeMode::Light] {
                             let active = theme == mode;
                             let b = egui::Button::new(
                                 RichText::new(mode.label())
-                                    .size(11.0)
+                                    .size(12.0_f32)
+                                    .strong()
                                     .color(if active { p.on_accent } else { p.muted }),
                             )
                             .fill(if active { p.accent } else { p.card })
-                            .stroke(Stroke::new(1.0, if active { p.accent } else { p.border }))
-                            .rounding(Rounding::same(7.0));
+                            .stroke(Stroke::new(1.0_f32, if active { p.accent } else { p.border }))
+                            .rounding(Rounding::same(9.0_f32))
+                            .min_size(Vec2::new(w, 32.0_f32));
                             if ui.add(b).clicked() {
                                 let mut st = self.state.lock().unwrap();
                                 st.settings.theme = mode;
@@ -615,41 +744,44 @@ impl eframe::App for BynoxApp {
                             }
                         }
                     });
-                    ui.add_space(6.0);
+                    ui.add_space(8.0_f32);
 
                     // Slow Mode Toggle
                     let sm_btn = egui::Button::new(
                         RichText::new(if slow_on { "Slow Mode: ON" } else { "Slow Mode: OFF" })
-                            .size(12.5)
+                            .size(13.0_f32)
+                            .strong()
                             .color(if slow_on { p.amber } else { p.text }),
                     )
                     .fill(if slow_on { p.amber.linear_multiply(0.16) } else { p.card })
-                    .stroke(Stroke::new(1.0, if slow_on { p.amber } else { p.border }))
-                    .rounding(Rounding::same(10.0))
-                    .min_size(Vec2::new(ui.available_width(), 32.0));
+                    .stroke(Stroke::new(1.0_f32, if slow_on { p.amber } else { p.border }))
+                    .rounding(Rounding::same(11.0_f32))
+                    .min_size(Vec2::new(ui.available_width(), 38.0_f32));
                     if ui.add(sm_btn).clicked() {
                         let mut st = self.state.lock().unwrap();
                         st.settings.slow_mode.enabled = !st.settings.slow_mode.enabled;
                         st.save_to_disk();
                     }
-                    ui.add_space(6.0);
+                    ui.add_space(8.0_f32);
 
                     // Combined Speed Card
                     egui::Frame::none()
                         .fill(p.card)
-                        .stroke(Stroke::new(1.0, p.border))
-                        .rounding(Rounding::same(11.0))
-                        .inner_margin(10.0)
+                        .stroke(Stroke::new(1.0_f32, p.border))
+                        .rounding(Rounding::same(13.0_f32))
+                        .inner_margin(14.0_f32)
                         .show(ui, |ui| {
-                            ui.label(RichText::new("Combined Speed").size(11.0).color(p.muted));
-                            ui.label(RichText::new(format!("{}/s", fmt_bytes(total_speed))).size(16.0).strong().color(p.cyan));
+                            ui.set_min_width(ui.available_width());
+                            ui.label(RichText::new("COMBINED SPEED").size(10.5_f32).strong().color(p.muted));
+                            ui.add_space(2.0_f32);
+                            ui.label(RichText::new(format!("{}/s", fmt_bytes(total_speed))).size(20.0_f32).strong().color(p.accent));
                             ui.label(
                                 RichText::new(if eff_limit == 0 {
                                     "Limit: Unlimited".to_string()
                                 } else {
                                     format!("Limit: {}/s", fmt_bytes(eff_limit))
                                 })
-                                .size(11.0)
+                                .size(11.5_f32)
                                 .color(p.muted),
                             );
                         });
@@ -658,7 +790,7 @@ impl eframe::App for BynoxApp {
 
         // TOP BAR
         egui::TopBottomPanel::top("topbar")
-            .frame(egui::Frame::none().fill(p.bg).inner_margin(egui::Margin::symmetric(20.0, 12.0)).stroke(Stroke::new(1.0, p.border)))
+            .frame(egui::Frame::none().fill(p.bg).inner_margin(egui::Margin::symmetric(26.0_f32, 16.0_f32)).stroke(Stroke::new(1.0_f32, p.border)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     let title = match self.view {
@@ -668,12 +800,12 @@ impl eframe::App for BynoxApp {
                         NavView::Browser => "Browser Capture",
                         NavView::Settings => "Settings & Backup",
                     };
-                    ui.label(RichText::new(title).size(19.0).strong().color(p.text));
+                    ui.label(RichText::new(title).size(22.0_f32).strong().color(p.text));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let add_btn = egui::Button::new(RichText::new("+ New Download").strong().color(p.on_accent))
+                        let add_btn = egui::Button::new(RichText::new("+ New Download").size(14.0_f32).strong().color(p.on_accent))
                             .fill(p.accent)
-                            .rounding(Rounding::same(9.0))
-                            .min_size(Vec2::new(130.0, 32.0));
+                            .rounding(Rounding::same(10.0_f32))
+                            .min_size(Vec2::new(152.0_f32, 38.0_f32));
                         if ui.add(add_btn).clicked() {
                             self.show_new_dialog = true;
                         }
@@ -681,7 +813,8 @@ impl eframe::App for BynoxApp {
                             ui.add(
                                 egui::TextEdit::singleline(&mut self.search)
                                     .hint_text("Filter downloads...")
-                                    .desired_width(240.0),
+                                    .desired_width(280.0_f32)
+                                    .margin(egui::Margin::symmetric(12.0_f32, 8.0_f32)),
                             );
                         }
                     });
@@ -828,10 +961,43 @@ impl BynoxApp {
             .collect();
 
         if filtered.is_empty() {
-            ui.add_space(60.0);
+            ui.add_space(72.0_f32);
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new("No downloads here").size(16.0).strong().color(p.text));
-                ui.label(RichText::new("Click + New Download to combine your internet connections and download faster.").color(p.muted));
+                if let Some(tex) = &self.logo_texture {
+                    ui.image((tex.id(), Vec2::splat(78.0_f32)));
+                    ui.add_space(14.0_f32);
+                }
+                ui.label(RichText::new("No downloads yet").size(22.0_f32).strong().color(p.text));
+                ui.add_space(4.0_f32);
+                ui.label(
+                    RichText::new("Combine Wi-Fi, Ethernet, and mobile tethering to download faster with pause, resume, and browser capture.")
+                        .size(14.0_f32)
+                        .color(p.muted),
+                );
+                ui.add_space(18.0_f32);
+                let cta = egui::Button::new(RichText::new("+ Add First Download").size(14.5_f32).strong().color(p.on_accent))
+                    .fill(p.accent)
+                    .rounding(Rounding::same(11.0_f32))
+                    .min_size(Vec2::new(210.0_f32, 42.0_f32));
+                if ui.add(cta).clicked() {
+                    self.show_new_dialog = true;
+                }
+                ui.add_space(20.0_f32);
+                ui.horizontal(|ui| {
+                    let total_w = 540.0_f32;
+                    let pad = ((ui.available_width() - total_w) * 0.5_f32).max(0.0_f32);
+                    ui.add_space(pad);
+                    for feat in ["Multi-Network Boost", "Pause & Resume", "Torrents & NZB", "Browser Capture"] {
+                        egui::Frame::none()
+                            .fill(p.card)
+                            .stroke(Stroke::new(1.0_f32, p.border))
+                            .rounding(Rounding::same(99.0_f32))
+                            .inner_margin(egui::Margin::symmetric(12.0_f32, 6.0_f32))
+                            .show(ui, |ui| {
+                                ui.label(RichText::new(feat).size(12.0_f32).color(p.muted));
+                            });
+                    }
+                });
             });
             return;
         }
@@ -1200,64 +1366,118 @@ impl BynoxApp {
     fn render_settings(&mut self, ui: &mut egui::Ui, p: Palette) {
         egui::Frame::none()
             .fill(p.card)
-            .stroke(Stroke::new(1.0, p.border))
-            .rounding(Rounding::same(14.0))
-            .inner_margin(16.0)
+            .stroke(Stroke::new(1.0_f32, p.border))
+            .rounding(Rounding::same(16.0_f32))
+            .inner_margin(20.0_f32)
             .show(ui, |ui| {
-                ui.label(RichText::new("Appearance").strong().size(15.0).color(p.text));
-                ui.add_space(6.0);
-                let current = self.state.lock().unwrap().settings.theme;
+                ui.set_min_width(ui.available_width());
+                ui.label(RichText::new("Appearance").strong().size(17.0_f32).color(p.text));
+                ui.add_space(10.0_f32);
+                let (current_theme, current_accent) = {
+                    let st = self.state.lock().unwrap();
+                    (st.settings.theme, st.settings.accent)
+                };
+
+                ui.label(RichText::new("Theme").size(13.0_f32).strong().color(p.muted));
+                ui.add_space(4.0_f32);
+                egui::Frame::none()
+                    .fill(p.bg)
+                    .rounding(Rounding::same(12.0_f32))
+                    .inner_margin(4.0_f32)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            for mode in [ThemeMode::Oled, ThemeMode::Dim, ThemeMode::Light] {
+                                let active = current_theme == mode;
+                                let b = egui::Button::new(
+                                    RichText::new(mode.label())
+                                        .size(13.5_f32)
+                                        .strong()
+                                        .color(if active { p.on_accent } else { p.muted }),
+                                )
+                                .fill(if active { p.accent } else { Color32::TRANSPARENT })
+                                .stroke(Stroke::NONE)
+                                .rounding(Rounding::same(9.0_f32))
+                                .min_size(Vec2::new(112.0_f32, 36.0_f32));
+                                if ui.add(b).clicked() {
+                                    let mut st = self.state.lock().unwrap();
+                                    st.settings.theme = mode;
+                                    st.save_to_disk();
+                                }
+                            }
+                        });
+                    });
+
+                ui.add_space(14.0_f32);
                 ui.horizontal(|ui| {
-                    for mode in [ThemeMode::Oled, ThemeMode::Dim, ThemeMode::Light] {
-                        let active = current == mode;
-                        let b = egui::Button::new(RichText::new(mode.label()).color(if active { p.on_accent } else { p.text }))
-                            .fill(if active { p.accent } else { p.pill })
-                            .stroke(Stroke::new(1.0, if active { p.accent } else { p.border }))
-                            .min_size(Vec2::new(86.0, 32.0));
-                        if ui.add(b).clicked() {
+                    ui.label(RichText::new("Accent color").size(13.0_f32).strong().color(p.muted));
+                    ui.label(RichText::new(current_accent.label()).size(13.0_f32).strong().color(p.accent));
+                });
+                ui.add_space(6.0_f32);
+                ui.horizontal_wrapped(|ui| {
+                    for choice in AccentColor::ALL {
+                        let is_selected = current_accent == choice;
+                        let swatch = choice.color(p.is_dark);
+                        let (rect, resp) = ui.allocate_exact_size(Vec2::splat(44.0_f32), egui::Sense::click());
+                        if is_selected {
+                            ui.painter().circle_filled(rect.center(), 20.0_f32, swatch.linear_multiply(0.26));
+                            ui.painter().circle_stroke(rect.center(), 17.5_f32, Stroke::new(2.0_f32, p.text));
+                        }
+                        ui.painter().circle_filled(rect.center(), 14.0_f32, swatch);
+                        if is_selected {
+                            ui.painter().text(
+                                rect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                "✓",
+                                egui::FontId::proportional(14.0_f32),
+                                p.on_accent,
+                            );
+                        }
+                        if resp.on_hover_text(choice.label()).clicked() {
                             let mut st = self.state.lock().unwrap();
-                            st.settings.theme = mode;
+                            st.settings.accent = choice;
                             st.save_to_disk();
                         }
                     }
                 });
             });
-        ui.add_space(12.0);
+        ui.add_space(14.0_f32);
         egui::Frame::none()
             .fill(p.card)
-            .stroke(Stroke::new(1.0, p.border))
-            .rounding(Rounding::same(14.0))
-            .inner_margin(16.0)
+            .stroke(Stroke::new(1.0_f32, p.border))
+            .rounding(Rounding::same(16.0_f32))
+            .inner_margin(20.0_f32)
             .show(ui, |ui| {
-                ui.label(RichText::new("Backup & Diagnostics").strong().size(15.0).color(p.text));
-                ui.label(RichText::new("Exports settings, schedules, and queue to JSON without API keys or cookies.").color(p.muted));
-                ui.add_space(6.0);
-                if ui.add(egui::Button::new(RichText::new("Export backup.json...").color(p.on_accent)).fill(p.accent)).clicked() {
+                ui.set_min_width(ui.available_width());
+                ui.label(RichText::new("Backup & Diagnostics").strong().size(17.0_f32).color(p.text));
+                ui.label(RichText::new("Exports settings, theme, accent color, schedules, and queue to JSON without API keys or cookies.").color(p.muted));
+                ui.add_space(8.0_f32);
+                if ui.add(egui::Button::new(RichText::new("Export backup.json...").strong().color(p.on_accent)).fill(p.accent).min_size(Vec2::new(175.0_f32, 36.0_f32))).clicked() {
                     if let Some(path) = rfd::FileDialog::new().set_file_name("bynox-backup.json").save_file() {
                         let json = self.state.lock().unwrap().export_json();
                         let _ = fs::write(path, json);
                         self.state.lock().unwrap().set_toast("Backup saved");
                     }
                 }
-                ui.add_space(6.0);
+                ui.add_space(8.0_f32);
                 ui.label(
                     RichText::new(if self.has_curl {
                         "Multi-network HTTPS socket binding (curl --interface): Available"
                     } else {
                         "Using built-in HTTP/1.1 multi-segment engine"
                     })
-                    .size(12.0)
+                    .size(12.5_f32)
                     .color(p.cyan),
                 );
             });
-        ui.add_space(12.0);
+        ui.add_space(14.0_f32);
         egui::Frame::none()
             .fill(p.card)
-            .stroke(Stroke::new(1.0, p.border))
-            .rounding(Rounding::same(14.0))
-            .inner_margin(16.0)
+            .stroke(Stroke::new(1.0_f32, p.border))
+            .rounding(Rounding::same(16.0_f32))
+            .inner_margin(20.0_f32)
             .show(ui, |ui| {
-                ui.label(RichText::new("About Bynox Desktop").strong().size(15.0).color(p.text));
+                ui.set_min_width(ui.available_width());
+                ui.label(RichText::new("About Bynox Desktop v0.3.0").strong().size(17.0_f32).color(p.text));
                 ui.label(RichText::new("Native Rust desktop app (eframe/egui + bynox-core). GPL-3.0-or-later. No web app, no ads, no telemetry, no account.").color(p.muted));
             });
     }
@@ -1986,11 +2206,17 @@ fn parse_hex_color(hex: &str, fallback: Color32) -> Color32 {
 }
 
 fn main() -> eframe::Result<()> {
+    let icon = egui::IconData {
+        rgba: BYNOX_ICON_RGBA.to_vec(),
+        width: BYNOX_ICON_DIM,
+        height: BYNOX_ICON_DIM,
+    };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Bynox")
-            .with_inner_size([1180.0, 760.0])
-            .with_min_inner_size([860.0, 560.0]),
+            .with_icon(Arc::new(icon))
+            .with_inner_size([1360.0_f32, 860.0_f32])
+            .with_min_inner_size([980.0_f32, 640.0_f32]),
         ..Default::default()
     };
     eframe::run_native(

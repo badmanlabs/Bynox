@@ -1,4 +1,4 @@
-name: Build Bynox Desktop (Native Windows App)
+name: Build Bynox Desktop (Native Windows Installer)
 
 on:
   push:
@@ -17,7 +17,7 @@ on:
 
 jobs:
   windows-build:
-    name: Build Native Bynox.exe (Windows x64)
+    name: Build Bynox.exe & Setup Installer (Windows x64)
     runs-on: windows-latest
     permissions:
       contents: write
@@ -30,11 +30,11 @@ jobs:
         working-directory: rust
         run: cargo test --verbose
 
-      - name: Build Native GUI Bynox.exe (eframe/egui)
+      - name: Build Native GUI Bynox.exe (with embedded icon)
         working-directory: rust/desktop-native
         run: cargo build --release
 
-      - name: Package Bynox-Windows-x64.zip
+      - name: Package portable Bynox-Windows-x64.zip
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/Bynox-Windows-x64 | Out-Null
@@ -43,20 +43,42 @@ jobs:
           @"
           Bynox Native Desktop App (Windows x64)
           ======================================
-          1. Double-click Bynox.exe to open the native desktop app (no browser / no web app needed).
-          2. Switch between OLED, Dim, and Light themes anytime from the bottom of the left sidebar or Settings.
-          3. Optional: Load the 'browser-extension' folder as an unpacked extension in Chrome, Edge, or Brave
-             to capture downloads automatically with authenticated session cookies.
-          4. Multi-network boost: Connect Wi-Fi + USB tethered phone (each with its own internet connection).
-             Bynox binds download chunks across your enabled adapters using Windows' built-in curl.exe.
+          1. Recommended: Use Bynox-Setup-*-x64.exe to install Bynox with Start Menu & Desktop shortcuts and Uninstall support.
+          2. Portable: Double-click Bynox.exe to launch directly (no browser / no web app needed).
+          3. Themes & Accents: Switch between OLED, Dim, and Light themes + 6 accent colors (Violet, Cyan, Blue, Emerald, Rose, Amber) in Settings.
+          4. Browser Capture: Load 'browser-extension/' unpacked in Chrome, Edge, or Brave to send downloads straight into Bynox.
+          5. Multi-network Boost: Connect Wi-Fi + USB tethered phone to combine connections via Windows' built-in curl.exe.
           "@ | Set-Content -Path dist/Bynox-Windows-x64/README-Windows.txt
           Compress-Archive -Path dist/Bynox-Windows-x64/* -DestinationPath dist/Bynox-Windows-x64.zip -Force
 
-      - name: Upload Windows artifact
+      - name: Build Windows Setup Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $defaultPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultPath) {
+              $isccPath = $defaultPath
+            } else {
+              choco install innosetup -y --no-progress
+              $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            }
+          } else {
+            $isccPath = $iscc.Source
+          }
+          $ver = "0.3.0"
+          if ($env:GITHUB_REF_NAME -match '^desktop-v(.+)$') {
+            $ver = $Matches[1]
+          }
+          & $isccPath "/DMyAppVersion=$ver" "desktop\installer\bynox.iss"
+          Get-ChildItem dist\
+
+      - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Bynox-Windows-x64
           path: |
+            dist/Bynox-Setup-*-x64.exe
             dist/Bynox-Windows-x64.zip
             rust/desktop-native/target/release/Bynox.exe
 
@@ -67,22 +89,24 @@ jobs:
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
-          $hash = (Get-FileHash dist/Bynox-Windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+          $setup = (Get-ChildItem dist\Bynox-Setup-*-x64.exe | Select-Object -First 1).FullName
+          $setupName = Split-Path $setup -Leaf
+          $setupHash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          $zipHash = (Get-FileHash dist/Bynox-Windows-x64.zip -Algorithm SHA256).Hash.ToLower()
           $exeHash = (Get-FileHash rust/desktop-native/target/release/Bynox.exe -Algorithm SHA256).Hash.ToLower()
           @"
           ### Bynox Native Desktop App for Windows ($tag)
-          - **Real native GPU-accelerated Windows app** built with Rust (``eframe`` / ``egui`` + ``bynox-core``) — **no browser, no Electron, no web app**
-          - **OLED, Dim, and Light themes** (live switcher in sidebar & Settings)
-          - **Native Windows file/folder pickers** (``rfd``) for ``.torrent``, ``.nzb``, download folder, and JSON backup export
-          - **Multi-network bandwidth aggregation**: Wi-Fi, Ethernet, USB tethered phone & VPN adapter discovery, enable/disable mid-download, custom names & colors, weighted chunk heatmap + tail-chunk racing (hedging), per-network speed limits
-          - **Download management**: HTTP/HTTPS Range pause & resume across restarts, expired link swap (relink), queue ordering & max concurrency, bulk actions, auto category folders, magnet / ``.torrent`` / Usenet ``.nzb`` parsers
-          - **Bandwidth & Schedule**: global & per-network speed caps, one-click **Slow Mode** for calls/streaming, Daily/Weekly/Monthly data allowances, and day-of-week + time-window scheduler
-          - **Browser integration**: background capture API (``127.0.0.1:47621``) + included ``browser-extension/`` (MV3 for Chrome/Edge/Brave/Firefox)
+          - **Real Windows Installer (``$setupName``):** Installs to Program Files / Local AppData with Start Menu shortcut, optional Desktop icon, optional launch at Windows startup, and clean Uninstall in Windows Settings
+          - **Embedded Bynox Icon:** Real rounded cyan-violet logo on ``Bynox.exe``, installer, taskbar, titlebar, sidebar, and empty state
+          - **Larger, Polished Native UI:** Default ``1360×860`` window, comfortable typography & generous card spacing, hero empty state, and refined sidebar with active accent indicator
+          - **Themes & Accent Colors:** **OLED / Dim / Light** modes + **6 selectable accent colors** (**Violet, Cyan, Blue, Emerald, Rose, Amber**) persisted across restarts
+          - **Multi-network Boost, Slow Mode, Schedules, Data Allowances, Relink, Torrents/NZB, and Browser Extension Capture**
 
           ### Checksums (SHA-256)
-          - ``Bynox-Windows-x64.zip``: ``$hash``
+          - ``$setupName``: ``$setupHash``
+          - ``Bynox-Windows-x64.zip``: ``$zipHash``
           - ``Bynox.exe``: ``$exeHash``
           "@ | Set-Content -Path release-notes-win.md
-          gh release create $tag dist/Bynox-Windows-x64.zip rust/desktop-native/target/release/Bynox.exe `
-            --title "Bynox Native $tag (Windows)" `
+          gh release create $tag "$setup" dist/Bynox-Windows-x64.zip rust/desktop-native/target/release/Bynox.exe `
+            --title "Bynox $tag (Windows Installer + Portable)" `
             --notes-file release-notes-win.md

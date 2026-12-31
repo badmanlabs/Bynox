@@ -18,6 +18,7 @@ data class BynoxPalette(
     val pill: Color,
     val border: Color,
     val accent: Color,
+    val accentContainer: Color,
     val cyan: Color,
     val lime: Color,
     val error: Color,
@@ -26,49 +27,65 @@ data class BynoxPalette(
     val onAccent: Color
 )
 
-fun paletteFor(mode: BynoxThemeMode): BynoxPalette = when (mode) {
-    BynoxThemeMode.OLED -> BynoxPalette(
-        isDark = true,
-        bg = Color(0xFF000000),
-        card = Color(0xFF0D0F14),
-        pill = Color(0xFF171A23),
-        border = Color(0xFF232736),
-        accent = Color(0xFFB4A5F8),
-        cyan = Color(0xFF2DD4BF),
-        lime = Color(0xFFA3E635),
-        error = Color(0xFFF87171),
-        textMain = Color(0xFFF5F6F8),
-        textMuted = Color(0xFF949CAE),
-        onAccent = Color(0xFF0A0B0F)
-    )
-    BynoxThemeMode.DIM -> BynoxPalette(
-        isDark = true,
-        bg = Color(0xFF0A0B0F),
-        card = Color(0xFF14161F),
-        pill = Color(0xFF1A1D28),
-        border = Color(0xFF262A3A),
-        accent = Color(0xFFB4A5F8),
-        cyan = Color(0xFF2DD4BF),
-        lime = Color(0xFFA3E635),
-        error = Color(0xFFF87171),
-        textMain = Color(0xFFF3F4F6),
-        textMuted = Color(0xFF8E95A5),
-        onAccent = Color(0xFF0A0B0F)
-    )
-    BynoxThemeMode.LIGHT -> BynoxPalette(
-        isDark = false,
-        bg = Color(0xFFF4F6FB),
-        card = Color(0xFFFFFFFF),
-        pill = Color(0xFFECEFF6),
-        border = Color(0xFFD9DFE9),
-        accent = Color(0xFF6B5CE7),
-        cyan = Color(0xFF0D9488),
-        lime = Color(0xFF4D7C0F),
-        error = Color(0xFFDC2626),
-        textMain = Color(0xFF111827),
-        textMuted = Color(0xFF5B6476),
-        onAccent = Color(0xFFFFFFFF)
-    )
+fun paletteFor(
+    mode: BynoxThemeMode,
+    accentChoice: BynoxAccent = BynoxAccent.VIOLET
+): BynoxPalette {
+    val isDark = mode != BynoxThemeMode.LIGHT
+    val accent = Color(if (isDark) accentChoice.darkHex else accentChoice.lightHex)
+    val onAccent = when {
+        !isDark -> Color.White
+        accentChoice == BynoxAccent.AMBER || accentChoice == BynoxAccent.CYAN || accentChoice == BynoxAccent.EMERALD -> Color(0xFF0A0B0F)
+        else -> Color(0xFF0B0C10)
+    }
+    val accentContainer = accent.copy(alpha = if (isDark) 0.16f else 0.12f)
+    return when (mode) {
+        BynoxThemeMode.OLED -> BynoxPalette(
+            isDark = true,
+            bg = Color(0xFF000000),
+            card = Color(0xFF0E1016),
+            pill = Color(0xFF191C26),
+            border = Color(0xFF262B3B),
+            accent = accent,
+            accentContainer = accentContainer,
+            cyan = Color(0xFF22D3EE),
+            lime = Color(0xFFA3E635),
+            error = Color(0xFFF87171),
+            textMain = Color(0xFFF6F7FA),
+            textMuted = Color(0xFF949EB2),
+            onAccent = onAccent
+        )
+        BynoxThemeMode.DIM -> BynoxPalette(
+            isDark = true,
+            bg = Color(0xFF0B0D14),
+            card = Color(0xFF141824),
+            pill = Color(0xFF1C2130),
+            border = Color(0xFF2A3145),
+            accent = accent,
+            accentContainer = accentContainer,
+            cyan = Color(0xFF22D3EE),
+            lime = Color(0xFFA3E635),
+            error = Color(0xFFF87171),
+            textMain = Color(0xFFF3F5F9),
+            textMuted = Color(0xFF94A0B8),
+            onAccent = onAccent
+        )
+        BynoxThemeMode.LIGHT -> BynoxPalette(
+            isDark = false,
+            bg = Color(0xFFF3F5FA),
+            card = Color(0xFFFFFFFF),
+            pill = Color(0xFFE9EDF5),
+            border = Color(0xFFD6DCE8),
+            accent = accent,
+            accentContainer = accentContainer,
+            cyan = Color(0xFF0891B2),
+            lime = Color(0xFF4D7C0F),
+            error = Color(0xFFDC2626),
+            textMain = Color(0xFF111827),
+            textMuted = Color(0xFF5A6579),
+            onAccent = onAccent
+        )
+    }
 }
 
 fun BynoxPalette.toMaterialColorScheme(): ColorScheme = if (isDark) {
@@ -78,6 +95,7 @@ fun BynoxPalette.toMaterialColorScheme(): ColorScheme = if (isDark) {
         surfaceVariant = pill,
         primary = accent,
         onPrimary = onAccent,
+        primaryContainer = accentContainer,
         secondary = cyan,
         onBackground = textMain,
         onSurface = textMain,
@@ -92,6 +110,7 @@ fun BynoxPalette.toMaterialColorScheme(): ColorScheme = if (isDark) {
         surfaceVariant = pill,
         primary = accent,
         onPrimary = onAccent,
+        primaryContainer = accentContainer,
         secondary = cyan,
         onBackground = textMain,
         onSurface = textMain,
@@ -101,5 +120,5 @@ fun BynoxPalette.toMaterialColorScheme(): ColorScheme = if (isDark) {
     )
 }
 
-val LocalBynoxPalette = compositionLocalOf { paletteFor(BynoxThemeMode.DIM) }
-var activeBynoxPalette by mutableStateOf(paletteFor(BynoxThemeMode.DIM))
+val LocalBynoxPalette = compositionLocalOf { paletteFor(BynoxThemeMode.DIM, BynoxAccent.VIOLET) }
+var activeBynoxPalette by mutableStateOf(paletteFor(BynoxThemeMode.DIM, BynoxAccent.VIOLET))

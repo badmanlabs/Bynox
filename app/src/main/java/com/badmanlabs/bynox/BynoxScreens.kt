@@ -363,34 +363,107 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
 
         SectionLabel("Appearance")
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
             color = ScreenCard,
             border = BorderStroke(1.dp, ScreenBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text("Theme", color = ScreenText, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                BynoxThemeMode.entries.forEach { mode ->
-                    val active = prefs.themeMode == mode
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (active) ScreenAccent else ScreenBg,
-                        border = BorderStroke(1.dp, if (active) ScreenAccent else ScreenBorder),
-                        modifier = Modifier.clickable {
-                            BynoxSettingsStore.update(context) { it.copy(themeMode = mode) }
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Theme", color = ScreenText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ScreenBg, RoundedCornerShape(14.dp))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        BynoxThemeMode.entries.forEach { mode ->
+                            val active = prefs.themeMode == mode
+                            Surface(
+                                shape = RoundedCornerShape(11.dp),
+                                color = if (active) ScreenAccent else Color.Transparent,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        BynoxSettingsStore.update(context) { it.copy(themeMode = mode) }
+                                    }
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        mode.label,
+                                        color = if (active) ScreenOnAccent else ScreenMuted,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = ScreenBorder, thickness = 1.dp)
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            mode.label,
-                            color = if (active) ScreenOnAccent else ScreenMuted,
-                            fontSize = 12.sp,
+                            "Accent color",
+                            color = ScreenText,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.weight(1f)
                         )
+                        Text(
+                            prefs.accent.label,
+                            color = ScreenAccent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        BynoxAccent.entries.forEach { choice ->
+                            val isSelected = prefs.accent == choice
+                            val swatch = Color(if (activeBynoxPalette.isDark) choice.darkHex else choice.lightHex)
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .background(
+                                        if (isSelected) swatch.copy(alpha = 0.22f) else Color.Transparent,
+                                        androidx.compose.foundation.shape.CircleShape
+                                    )
+                                    .clickable {
+                                        BynoxSettingsStore.update(context) { it.copy(accent = choice) }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    color = swatch,
+                                    border = if (isSelected) BorderStroke(2.dp, ScreenText) else null,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    if (isSelected) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                Icons.Rounded.Check,
+                                                contentDescription = choice.label,
+                                                tint = ScreenOnAccent,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -398,7 +471,7 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
 
         SectionLabel("Backup & About")
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
             color = ScreenCard,
             border = BorderStroke(1.dp, ScreenBorder),
             modifier = Modifier
@@ -408,25 +481,33 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
                     showBackupDialog = true
                 }
         ) {
-            Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Backup, contentDescription = null, tint = ScreenCyan)
+            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ScreenAccent.copy(alpha = 0.14f),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Backup, contentDescription = null, tint = ScreenAccent)
+                    }
+                }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Export Backup (JSON)", color = ScreenText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Saves settings & tasks • API keys are never included", color = ScreenMuted, fontSize = 12.sp)
+                    Text("Saves settings, theme, accent & queue • no API keys", color = ScreenMuted, fontSize = 12.sp)
                 }
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = ScreenMuted)
             }
         }
 
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
             color = ScreenCard,
             border = BorderStroke(1.dp, ScreenBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Bynox v0.2 (Rust-ready)", color = ScreenText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Bynox v0.3", color = ScreenText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Text(
                     "GPL-3.0-or-later • Open-source download manager for Android. No ads, no analytics, no accounts.",
                     color = ScreenMuted,
@@ -670,10 +751,11 @@ private fun isDirectFileUrl(lower: String): Boolean =
 private fun SectionLabel(text: String) {
     Text(
         text = text.uppercase(),
-        color = ScreenMuted,
+        color = ScreenAccent,
         fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(top = 6.dp)
+        letterSpacing = 0.8.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 10.dp, start = 4.dp)
     )
 }
 
@@ -685,22 +767,33 @@ private fun ToggleSettingCard(
     onToggle: (Boolean) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = ScreenCard,
-        border = BorderStroke(1.dp, ScreenBorder),
+        border = BorderStroke(1.dp, if (checked) ScreenAccent.copy(alpha = 0.35f) else ScreenBorder),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onToggle(!checked) }
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, color = ScreenText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text(subtitle, color = ScreenMuted, fontSize = 12.sp)
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title, color = ScreenText, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(subtitle, color = ScreenMuted, fontSize = 12.sp, lineHeight = 16.sp)
             }
-            Switch(checked = checked, onCheckedChange = onToggle)
+            Switch(
+                checked = checked,
+                onCheckedChange = onToggle,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = ScreenOnAccent,
+                    checkedTrackColor = ScreenAccent,
+                    uncheckedThumbColor = ScreenMuted,
+                    uncheckedTrackColor = ScreenBg,
+                    uncheckedBorderColor = ScreenBorder
+                )
+            )
         }
     }
 }

@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
         val sharedUrl = extractIncomingUrl(intent)
         setContent {
             val prefs by BynoxSettingsStore.prefs.collectAsState()
-            val palette = paletteFor(prefs.themeMode)
+            val palette = paletteFor(prefs.themeMode, prefs.accent)
             activeBynoxPalette = palette
             val view = androidx.compose.ui.platform.LocalView.current
             if (!view.isInEditMode) {

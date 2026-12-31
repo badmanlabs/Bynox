@@ -16,6 +16,19 @@ enum class BynoxThemeMode(val label: String) {
     LIGHT("Light")
 }
 
+enum class BynoxAccent(
+    val label: String,
+    val darkHex: Long,
+    val lightHex: Long
+) {
+    VIOLET("Violet", 0xFFA78BFA, 0xFF6D28D9),
+    CYAN("Cyan", 0xFF22D3EE, 0xFF0891B2),
+    BLUE("Blue", 0xFF60A5FA, 0xFF2563EB),
+    EMERALD("Emerald", 0xFF34D399, 0xFF059669),
+    ROSE("Rose", 0xFFFB7185, 0xFFE11D48),
+    AMBER("Amber", 0xFFFBBF24, 0xFFD97706)
+}
+
 data class SearchProviderItem(
     val id: String,
     val name: String,
@@ -33,7 +46,8 @@ data class RssFeedRule(
 )
 
 data class BynoxPreferences(
-    val themeMode: BynoxThemeMode = BynoxThemeMode.OLED,
+    val themeMode: BynoxThemeMode = BynoxThemeMode.DIM,
+    val accent: BynoxAccent = BynoxAccent.VIOLET,
     val wifiOnly: Boolean = false,
     val chargingOnly: Boolean = false,
     val boostModeEnabled: Boolean = false,
@@ -110,6 +124,7 @@ object BynoxSettingsStore {
     private fun save(context: Context, p: BynoxPreferences) {
         val obj = JSONObject().apply {
             put("themeMode", p.themeMode.name)
+            put("accent", p.accent.name)
             put("wifiOnly", p.wifiOnly)
             put("chargingOnly", p.chargingOnly)
             put("boostModeEnabled", p.boostModeEnabled)
@@ -142,8 +157,11 @@ object BynoxSettingsStore {
     private fun parsePrefsJson(raw: String): BynoxPreferences {
         val obj = JSONObject(raw)
         val mode = runCatching {
-            BynoxThemeMode.valueOf(obj.optString("themeMode", BynoxThemeMode.OLED.name))
-        }.getOrDefault(BynoxThemeMode.OLED)
+            BynoxThemeMode.valueOf(obj.optString("themeMode", BynoxThemeMode.DIM.name))
+        }.getOrDefault(BynoxThemeMode.DIM)
+        val accent = runCatching {
+            BynoxAccent.valueOf(obj.optString("accent", BynoxAccent.VIOLET.name))
+        }.getOrDefault(BynoxAccent.VIOLET)
         val allowed = mutableSetOf<String>()
         obj.optJSONArray("allowlistedHosts")?.let { arr ->
             for (i in 0 until arr.length()) allowed.add(arr.getString(i))
@@ -165,6 +183,7 @@ object BynoxSettingsStore {
         }
         return BynoxPreferences(
             themeMode = mode,
+            accent = accent,
             wifiOnly = obj.optBoolean("wifiOnly", false),
             chargingOnly = obj.optBoolean("chargingOnly", false),
             boostModeEnabled = obj.optBoolean("boostModeEnabled", false),
