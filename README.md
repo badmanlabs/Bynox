@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/bynox-banner.png" alt="Bynox — Multi-Network Bandwidth Aggregation Downloader" width="100%" />
+</p>
+
 # Bynox
 
 A dark-themed, open-source download manager for **Android**, **Windows**, **Linux**, and **macOS** — powered by a modular **Rust core engine** (`rust/bynox-core`).
