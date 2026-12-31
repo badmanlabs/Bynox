@@ -2,7 +2,7 @@
 
 All notable changes to Bynox are documented in this file.
 
-## [Unreleased] — v0.3 (WIP)
+## [0.3.1] — 2026-12-31
 
 ### Added
 - **Typography (`app/src/main/res/font/`):** Bundled static **Inter** (Regular, Medium, SemiBold, Bold) for UI text and **JetBrains Mono** (Regular, Medium, SemiBold, Bold, `tnum`) for speeds, file sizes, percentages, counts, and ETAs. Included SIL OFL-1.1 license notices in `licenses/`.
