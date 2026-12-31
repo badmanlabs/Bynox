@@ -1,0 +1,78 @@
+name: Build Bynox APK (Rust Core + Compose)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  rust-test:
+    name: Rust Core Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run cargo test
+        working-directory: rust
+        run: cargo test --verbose
+
+  android-apk:
+    name: Build Android APK with Native Rust Core
+    needs: rust-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: sdkmanager "ndk;27.2.12479018"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Build libbynox_core.so and libbynox_jni.so
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+        run: |
+          cd rust
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
+            -o ../app/src/main/jniLibs \
+            build --release -p bynox-core
+          cd ..
+
+          TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          build_jni() {
+            ABI="$1"
+            CC="$2"
+            "$TOOLCHAIN/$CC" -shared -fPIC -O2 \
+              app/src/main/cpp/bynox_jni.c \
+              -L"app/src/main/jniLibs/$ABI" -lbynox_core \
+              -Wl,-rpath,'$ORIGIN' \
+              -o "app/src/main/jniLibs/$ABI/libbynox_jni.so"
+          }
+          build_jni arm64-v8a aarch64-linux-android26-clang
+          build_jni armeabi-v7a armv7a-linux-androideabi26-clang
+          build_jni x86_64 x86_64-linux-android26-clang
+
+      - name: Build Debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bynox-rust-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk

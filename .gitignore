@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Rust build artifacts
+rust/target/
+app/src/main/jniLibs/

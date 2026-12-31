@@ -1,0 +1,16 @@
+[package]
+name = "bynox-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Zero-dependency Rust core engine for Bynox (Android download manager, torrent, streams, video/photo, adblock, RSS, subtitles, debrid)"
+
+[lib]
+name = "bynox_core"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+# Zero external dependencies so this workspace compiles and passes tests offline
+# in restricted environments. See android/bynox-bridge/Cargo.android.toml.example
+# to enable full librqbit, adblock-rust, reqwest/rustls, tokio, mp3lame-sys, and jni.

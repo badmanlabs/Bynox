@@ -1,0 +1,51 @@
+# Recommended crates.io dependencies for full Android production builds of Bynox.
+#
+# Use this when building on a machine with crates.io access and Android NDK installed.
+
+[package]
+name = "bynox-core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "bynox_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# BitTorrent engine (DHT, magnets, selective files, web seeds, streaming)
+librqbit = { version = "=9.1.0", default-features = false, features = ["rust-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "net", "io-util", "macros"] }
+futures = { version = "0.3", default-features = false, features = ["std"] }
+
+# Android JNI bridge + serialization
+jni = { version = "0.21", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Keep parking_lot on 0.12 for 32-bit Android 7-10 seccomp compatibility (futex_time64 SIGSYS fix)
+parking_lot = "0.12"
+bytes = "1"
+tracing = "0.1"
+libc = "0.2"
+arc-swap = "1"
+
+# HTTPS / HTTP2 / SOCKS downloader client (use ring fallback on Android 7 without getrandom)
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "socks", "http2"] }
+
+# HLS/DASH XML parsing and AES-128 segment decryption
+roxmltree = "=0.21.3"
+aes = "=0.8.4"
+cbc = { version = "=0.1.2", features = ["alloc"] }
+
+# Brave's adblock-rust (disable single-thread for WebView multi-threaded checks)
+adblock = { version = "=0.13.11", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling", "css-validation"] }
+
+# Optional MP3 audio encoding for video -> MP3
+mp3lame-sys = "=0.2.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+# Do NOT set panic = "abort" so JNI catch_unwind can return {"ok":false,"code":"INTERNAL"}.

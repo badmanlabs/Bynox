@@ -138,12 +138,26 @@ class DownloadViewModel : ViewModel() {
         )
     }
 
+    fun ensureLoaded(context: Context) {
+        BynoxSettingsStore.init(context)
+        if (DownloadRepository.downloads.value.isEmpty()) {
+            val restored = BynoxSettingsStore.loadTasks(context)
+            restored.reversed().forEach { DownloadRepository.addTask(it) }
+        }
+    }
+
     fun startTransfer(context: Context, task: DownloadTask) {
+        val defaultLimitBps = BynoxSettingsStore.prefs.value.defaultSpeedLimitKbps * 1024L
         val prepared = task.copy(
+            speedLimitBytesPerSec = if (task.speedLimitBytesPerSec > 0L) task.speedLimitBytesPerSec else defaultLimitBps,
             status = if (task.isTorrent) TransferStatus.PAUSED else TransferStatus.DOWNLOADING,
-            statusMessage = if (task.isTorrent) "Torrent engine ready for libtorrent4j hookup" else "Starting in background..."
+            statusMessage = if (task.isTorrent) {
+                if (BynoxNative.isLoaded) "Queued in Bynox Rust core" else "Build native libbynox_core.so for live P2P"
+            } else "Starting in background..."
         )
         DownloadRepository.addTask(prepared)
+        BynoxNative.addTask(prepared.url, prepared.savedPathText, prepared.fileName)
+        BynoxSettingsStore.saveTasks(context, DownloadRepository.downloads.value)
         if (!prepared.isTorrent) {
             sendStartService(context, prepared.id, prepared.url, prepared.fileName)
         }
@@ -160,13 +174,16 @@ class DownloadViewModel : ViewModel() {
             savedPathText = "Download/Bynox/Torrents",
             startedAtText = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date()),
             status = TransferStatus.PAUSED,
-            statusMessage = "Torrent file queued for libtorrent4j"
+            statusMessage = if (BynoxNative.isLoaded) "Parsed by Bynox Rust core" else "Queued (.torrent ready for librqbit)"
         )
         DownloadRepository.addTask(task)
+        BynoxNative.addTask(task.url, task.savedPathText, task.fileName)
+        BynoxSettingsStore.saveTasks(context, DownloadRepository.downloads.value)
     }
 
     fun pauseTask(context: Context, task: DownloadTask) {
         if (task.isTorrent) {
+            BynoxNative.togglePauseOrRetry(task.id)
             DownloadRepository.updateTask(
                 id = task.id,
                 status = TransferStatus.PAUSED,
@@ -174,6 +191,7 @@ class DownloadViewModel : ViewModel() {
                 speedBytesPerSec = 0L,
                 uploadBytesPerSec = 0L
             )
+            BynoxSettingsStore.saveTasks(context, DownloadRepository.downloads.value)
             return
         }
         val intent = Intent(context, DownloadService::class.java).apply {
@@ -185,11 +203,13 @@ class DownloadViewModel : ViewModel() {
 
     fun resumeOrRetryTask(context: Context, task: DownloadTask) {
         if (task.isTorrent) {
+            BynoxNative.togglePauseOrRetry(task.id)
             DownloadRepository.updateTask(
                 id = task.id,
                 status = TransferStatus.DOWNLOADING,
-                statusMessage = "Waiting for libtorrent4j peers..."
+                statusMessage = if (BynoxNative.isLoaded) "Connecting via Rust torrent core..." else "Waiting for librqbit build..."
             )
+            BynoxSettingsStore.saveTasks(context, DownloadRepository.downloads.value)
             return
         }
         DownloadRepository.updateTask(
@@ -224,11 +244,13 @@ class DownloadViewModel : ViewModel() {
     fun updateTaskLink(id: Long, newUrl: String) {
         val clean = newUrl.trim()
         if (clean.isNotBlank()) {
-            DownloadRepository.updateTask(id = id, url = clean)
+            BynoxNative.updateTaskLink(id, clean)
+            DownloadRepository.updateTask(id = id, url = clean, statusMessage = "Link updated • tap play to resume")
         }
     }
 
     fun updateSpeedLimit(id: Long, limitBytesPerSec: Long) {
+        BynoxNative.updateSpeedLimit(id, limitBytesPerSec)
         DownloadRepository.updateTask(id = id, speedLimitBytesPerSec = limitBytesPerSec)
     }
 
