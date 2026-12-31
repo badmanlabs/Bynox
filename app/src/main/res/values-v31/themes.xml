@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.Bynox.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/bynox_oled_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/bynox_splash_icon_bg</item>
+        <item name="postSplashScreenTheme">@style/Theme.Bynox</item>
+        <item name="android:windowBackground">@color/bynox_oled_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/bynox_oled_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/bynox_splash_icon_bg</item>
+    </style>
+</resources>

@@ -100,13 +100,55 @@ class DownloadService : Service() {
     private fun startDownloadJob(taskId: Long, url: String, fileName: String) {
         activeJobs[taskId]?.cancel()
         val job = serviceScope.launch {
+            val startedAtMs = System.currentTimeMillis()
             try {
                 val prefs = BynoxSettingsStore.prefs.value
+                // Pre-start network, Wi-Fi, charging, and storage guards
+                if (!BynoxSettingsStore.isNetworkConnected(this@DownloadService)) {
+                    DownloadRepository.updateTask(
+                        id = taskId,
+                        status = TransferStatus.PAUSED,
+                        statusMessage = "Offline • waiting for network",
+                        diagnostic = TransferDiagnostic.NETWORK_OFFLINE,
+                        errorHint = "Reconnect to Wi-Fi or mobile data, then tap retry.",
+                        speedBytesPerSec = 0L
+                    )
+                    BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
+                    return@launch
+                }
                 if (prefs.wifiOnly && !prefs.boostModeEnabled && !BynoxSettingsStore.isWifiConnected(this@DownloadService)) {
                     DownloadRepository.updateTask(
                         id = taskId,
                         status = TransferStatus.PAUSED,
                         statusMessage = "Waiting for Wi-Fi",
+                        diagnostic = TransferDiagnostic.WAITING_WIFI,
+                        errorHint = "Connect to Wi-Fi, or disable Wi-Fi only in Settings.",
+                        speedBytesPerSec = 0L
+                    )
+                    BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
+                    return@launch
+                }
+                if (prefs.chargingOnly && !BynoxSettingsStore.isCharging(this@DownloadService)) {
+                    DownloadRepository.updateTask(
+                        id = taskId,
+                        status = TransferStatus.PAUSED,
+                        statusMessage = "Waiting for charger",
+                        diagnostic = TransferDiagnostic.WAITING_CHARGING,
+                        errorHint = "Plug in your device, or turn off Charging only in Settings.",
+                        speedBytesPerSec = 0L
+                    )
+                    BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
+                    return@launch
+                }
+                val freeBytes = BynoxSettingsStore.availableStorageBytes(this@DownloadService)
+                val minReserveBytes = 50L * 1024L * 1024L
+                if (freeBytes in 0L until minReserveBytes) {
+                    DownloadRepository.updateTask(
+                        id = taskId,
+                        status = TransferStatus.ERROR,
+                        statusMessage = "Low storage (${formatBytes(freeBytes)} free)",
+                        diagnostic = TransferDiagnostic.STORAGE_ERROR,
+                        errorHint = "Free up at least 50 MB on internal storage and retry.",
                         speedBytesPerSec = 0L
                     )
                     BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
@@ -120,7 +162,7 @@ class DownloadService : Service() {
 
                 val requestBuilder = Request.Builder()
                     .url(url)
-                    .header("User-Agent", "Bynox/1.0 (Android; Rust-Core)")
+                    .header("User-Agent", "Bynox/0.3 (Android; Rust-Core)")
                 if (existingBytes > 0L) {
                     requestBuilder.header("Range", "bytes=$existingBytes-")
                 }
@@ -129,13 +171,48 @@ class DownloadService : Service() {
                 response.use { resp ->
                     if (!resp.isSuccessful && resp.code != 206 && resp.code != 416) {
                         if (taskId !in pausedIds) {
+                            val (diag, msg, hint) = classifyHttpError(resp.code)
                             DownloadRepository.updateTask(
                                 id = taskId,
                                 status = TransferStatus.ERROR,
-                                statusMessage = "Failed (HTTP ${resp.code})",
+                                statusMessage = msg,
+                                diagnostic = diag,
+                                errorHint = hint,
+                                speedBytesPerSec = 0L
+                            )
+                            BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
+                        }
+                        return@launch
+                    }
+
+                    if (resp.code == 416) {
+                        val existingLen = if (partialFile.exists()) partialFile.length() else 0L
+                        val exported = partialFile.exists() && publishToDownloads(this@DownloadService, partialFile, fileName)
+                        if (exported) {
+                            partialFile.delete()
+                            DownloadRepository.updateTask(
+                                id = taskId,
+                                progress = 1f,
+                                downloadedBytes = existingLen,
+                                totalBytes = existingLen,
+                                totalSizeText = if (existingLen > 0L) formatBytes(existingLen) else "Completed",
+                                status = TransferStatus.COMPLETED,
+                                statusMessage = "Completed",
+                                diagnostic = TransferDiagnostic.NONE,
+                                errorHint = "",
+                                speedBytesPerSec = 0L
+                            )
+                        } else {
+                            DownloadRepository.updateTask(
+                                id = taskId,
+                                status = TransferStatus.ERROR,
+                                statusMessage = "Link range mismatch (HTTP 416)",
+                                diagnostic = TransferDiagnostic.EXPIRED_LINK,
+                                errorHint = "Server file may have changed. Replace the link or restart.",
                                 speedBytesPerSec = 0L
                             )
                         }
+                        BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
                         return@launch
                     }
 
@@ -144,9 +221,12 @@ class DownloadService : Service() {
                             DownloadRepository.updateTask(
                                 id = taskId,
                                 status = TransferStatus.ERROR,
-                                statusMessage = "Empty response",
+                                statusMessage = "Empty server response",
+                                diagnostic = TransferDiagnostic.HTTP_ERROR,
+                                errorHint = "The server returned no content. Tap retry or replace the link.",
                                 speedBytesPerSec = 0L
                             )
+                            BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
                         }
                         return@launch
                     }
@@ -162,6 +242,22 @@ class DownloadService : Service() {
                         else if (bodyLength > 0L) bodyLength
                         else -1L
 
+                    val remainingNeeded = if (totalBytes > 0L) (totalBytes - existingBytes).coerceAtLeast(0L) else -1L
+                    if (freeBytes > 0L && remainingNeeded > freeBytes) {
+                        DownloadRepository.updateTask(
+                            id = taskId,
+                            totalBytes = totalBytes,
+                            totalSizeText = formatBytes(totalBytes),
+                            status = TransferStatus.ERROR,
+                            statusMessage = "Insufficient storage (${formatBytes(freeBytes)} free)",
+                            diagnostic = TransferDiagnostic.STORAGE_ERROR,
+                            errorHint = "Need ${formatBytes(remainingNeeded)} free to finish this file.",
+                            speedBytesPerSec = 0L
+                        )
+                        BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
+                        return@launch
+                    }
+
                     val totalText = if (totalBytes > 0L) formatBytes(totalBytes) else "Unknown size"
                     val startOffset = if (isResumed) existingBytes else 0L
 
@@ -171,6 +267,7 @@ class DownloadService : Service() {
                             val buffer = ByteArray(32 * 1024)
                             var bytesRead: Int
                             var totalRead = startOffset
+                            var sessionBytes = 0L
                             var lastTickTime = System.currentTimeMillis()
                             var bytesSinceLastTick = 0L
                             var throttleWindowStart = System.currentTimeMillis()
@@ -188,6 +285,7 @@ class DownloadService : Service() {
 
                                 output.write(buffer, 0, bytesRead)
                                 totalRead += bytesRead
+                                sessionBytes += bytesRead
                                 bytesSinceLastTick += bytesRead
                                 throttleBytes += bytesRead
 
@@ -212,6 +310,8 @@ class DownloadService : Service() {
                                 val elapsed = now - lastTickTime
                                 if (elapsed >= 450L && taskId !in pausedIds) {
                                     val speed = (bytesSinceLastTick * 1000L) / elapsed.coerceAtLeast(1L)
+                                    val totalElapsedSec = ((now - startedAtMs) / 1000L).coerceAtLeast(1L)
+                                    val avgSpeed = sessionBytes / totalElapsedSec
                                     val progress = if (totalBytes > 0L) {
                                         (totalRead.toFloat() / totalBytes).coerceIn(0f, 1f)
                                     } else 0f
@@ -220,10 +320,15 @@ class DownloadService : Service() {
                                         id = taskId,
                                         progress = progress,
                                         downloadedBytes = totalRead,
+                                        totalBytes = totalBytes,
                                         totalSizeText = totalText,
                                         speedBytesPerSec = speed,
+                                        avgSpeedBytesPerSec = avgSpeed,
+                                        elapsedSeconds = totalElapsedSec,
                                         status = TransferStatus.DOWNLOADING,
-                                        statusMessage = (if (isResumed) "Resumed • " else "Downloading • ") + formatBytes(totalRead)
+                                        statusMessage = (if (isResumed) "Resumed • " else "Downloading • ") + formatBytes(totalRead),
+                                        diagnostic = TransferDiagnostic.NONE,
+                                        errorHint = ""
                                     )
                                     updateNotification(
                                         title = fileName,
@@ -237,6 +342,7 @@ class DownloadService : Service() {
                     }
 
                     if (taskId !in pausedIds) {
+                        val finalSize = partialFile.length()
                         val exported = publishToDownloads(this@DownloadService, partialFile, fileName)
                         if (exported) {
                             partialFile.delete()
@@ -244,24 +350,61 @@ class DownloadService : Service() {
                         DownloadRepository.updateTask(
                             id = taskId,
                             progress = 1f,
-                            downloadedBytes = if (totalBytes > 0L) totalBytes else partialFile.length(),
-                            totalSizeText = totalText,
+                            downloadedBytes = if (totalBytes > 0L) totalBytes else finalSize,
+                            totalBytes = if (totalBytes > 0L) totalBytes else finalSize,
+                            totalSizeText = if (totalBytes > 0L) totalText else formatBytes(finalSize),
                             speedBytesPerSec = 0L,
                             status = TransferStatus.COMPLETED,
-                            statusMessage = if (exported) "Completed" else "Saved privately"
+                            statusMessage = if (exported) "Completed" else "Saved privately • export blocked",
+                            diagnostic = if (exported) TransferDiagnostic.NONE else TransferDiagnostic.SCOPED_STORAGE,
+                            errorHint = if (exported) "" else "Scoped Storage prevented writing to shared Downloads. File is kept safe inside app storage."
                         )
                         BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
                     }
                 }
             } catch (_: kotlinx.coroutines.CancellationException) {
                 // Paused intentionally — partial file kept for resume / relink.
+            } catch (e: java.io.IOException) {
+                if (taskId !in pausedIds) {
+                    val isSpace = e.message?.contains("ENOSPC", ignoreCase = true) == true ||
+                        e.message?.contains("No space", ignoreCase = true) == true
+                    val isDns = e is java.net.UnknownHostException
+                    val isTimeout = e is java.net.SocketTimeoutException
+                    val diag = when {
+                        isSpace -> TransferDiagnostic.STORAGE_ERROR
+                        isDns -> TransferDiagnostic.NETWORK_OFFLINE
+                        else -> TransferDiagnostic.RETRYING
+                    }
+                    val msg = when {
+                        isSpace -> "Storage full while writing"
+                        isDns -> "Host unreachable • check connection"
+                        isTimeout -> "Connection timed out • retry ready"
+                        else -> e.localizedMessage?.take(60) ?: "Connection interrupted"
+                    }
+                    val hint = when {
+                        isSpace -> "Free up space on internal storage and tap retry to resume."
+                        isDns -> "Verify your internet connection or DNS, then retry."
+                        else -> "Partial progress is saved. Tap retry to resume from where it stopped."
+                    }
+                    DownloadRepository.updateTask(
+                        id = taskId,
+                        speedBytesPerSec = 0L,
+                        status = TransferStatus.ERROR,
+                        statusMessage = msg,
+                        diagnostic = diag,
+                        errorHint = hint
+                    )
+                    BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
+                }
             } catch (e: Exception) {
                 if (taskId !in pausedIds) {
                     DownloadRepository.updateTask(
                         id = taskId,
                         speedBytesPerSec = 0L,
                         status = TransferStatus.ERROR,
-                        statusMessage = e.localizedMessage ?: "Connection interrupted"
+                        statusMessage = e.localizedMessage?.take(60) ?: "Transfer failed",
+                        diagnostic = TransferDiagnostic.HTTP_ERROR,
+                        errorHint = "Partial file is preserved if supported. Tap retry or update the link."
                     )
                     BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
                 }
@@ -271,6 +414,34 @@ class DownloadService : Service() {
             }
         }
         activeJobs[taskId] = job
+    }
+
+    private fun classifyHttpError(code: Int): Triple<TransferDiagnostic, String, String> = when (code) {
+        401, 403, 410 -> Triple(
+            TransferDiagnostic.EXPIRED_LINK,
+            "Link expired (HTTP $code)",
+            "Signed link expired or forbidden. Tap 'Change' on the link below to swap in a fresh URL."
+        )
+        404 -> Triple(
+            TransferDiagnostic.EXPIRED_LINK,
+            "File not found (HTTP 404)",
+            "The file was moved or removed on the server. Replace the URL to continue."
+        )
+        429 -> Triple(
+            TransferDiagnostic.RETRYING,
+            "Rate limited (HTTP 429)",
+            "Server asked to slow down. Wait briefly and tap retry."
+        )
+        in 500..599 -> Triple(
+            TransferDiagnostic.RETRYING,
+            "Server error (HTTP $code)",
+            "Temporary server outage. Partial progress is safe — retry in a moment."
+        )
+        else -> Triple(
+            TransferDiagnostic.HTTP_ERROR,
+            "Failed (HTTP $code)",
+            "Unexpected response from server. Tap retry or verify the download URL."
+        )
     }
 
     private fun publishToDownloads(context: Context, source: File, fileName: String): Boolean {

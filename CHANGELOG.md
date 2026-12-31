@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to Bynox are documented in this file.
+
+## [Unreleased] — v0.3 (WIP)
+
+### Added
+- **Typography (`app/src/main/res/font/`):** Bundled static **Inter** (Regular, Medium, SemiBold, Bold) for UI text and **JetBrains Mono** (Regular, Medium, SemiBold, Bold, `tnum`) for speeds, file sizes, percentages, counts, and ETAs. Included SIL OFL-1.1 license notices in `licenses/`.
+- **Import Backup (JSON):** Added full backup import flow alongside Export Backup in Settings, using `OpenDocument`, `Dispatchers.IO` background parsing, schema validation (`app`, `version`, `tasks`, URL schemes, bounds clamping), graceful cancellation handling, and Snackbar feedback. Added **Save File** (`CreateDocument`) option to the Export Backup dialog.
+- **Per-Transfer Diagnostics & Pre-Start Guards:** Added `TransferDiagnostic` classification (`EXPIRED_LINK`, `STORAGE_ERROR`, `SCOPED_STORAGE`, `NETWORK_OFFLINE`, `WAITING_WIFI`, `WAITING_CHARGING`, `RETRYING`, `HTTP_ERROR`), actionable `errorHint` banners on `TransferDetailScreen`, diagnostic badges on transfer cards, retry count tracking, real elapsed/average speed calculation, live ETA (`formatEta`), and pre-start offline / Wi-Fi / charging / storage checks.
+- **Empty State Quick Actions:** Added **Paste URL** and **Import Torrent** actions to the Transfers empty state.
+
+### Changed
+- **Cold-Start OLED Splash Screen:** Added `androidx.core:core-splashscreen:1.0.1` and pure-black (`#000000`) `Theme.Bynox` / `Theme.Bynox.Starting` window & splash themes across API 26+, API 27+, and API 31+ (`values/`, `values-v27/`, `values-v31/`) to prevent white startup flashes.
+- **OLED Theme & Accent Contrast:** Softened OLED surface/text tokens to reduce halation, added `onAccentContainer` and `onLime` contrast tokens, darkened Light mode accent values to meet WCAG AA contrast, and set **Cyan** as default accent alongside **Rose** as recommended high-contrast presets.
+- **UI Polish:** Added horizontal scroll end padding and subtle edge fade on the Transfers filter pill row so `Paused` is never clipped; made the top speed meter contextual (hidden on Settings); renamed `Global Privacy Control (Sec-GPC)` to `Global Privacy Control (GPC)` while keeping `Sec-GPC: 1` details in the subtitle.
+- **Backup Format & Persistence:** Expanded Export Backup JSON to preserve `accent`, `rssFeeds`, `allowlistedHosts`, `blockPopups`, `sendGpcHeader`, `maxConnections`, `boostMobileLimitMb`, and task metadata while remaining secret-free. Persisted `totalBytes`, `diagnostic`, `errorHint`, and `retryCount` across restarts.
+- **Docs:** Updated `README.md` to honestly reflect the current alpha/WIP state (`v0.3` / `desktop-v*` tags), native desktop layout, and bundled font licenses.
+
+### Fixed
+- Captured partial file length before deletion on HTTP `416` completion in `DownloadService.kt`.

@@ -23,6 +23,18 @@ enum class TransferStatus {
     ERROR
 }
 
+enum class TransferDiagnostic {
+    NONE,
+    EXPIRED_LINK,
+    STORAGE_ERROR,
+    SCOPED_STORAGE,
+    NETWORK_OFFLINE,
+    WAITING_WIFI,
+    WAITING_CHARGING,
+    RETRYING,
+    HTTP_ERROR
+}
+
 data class DownloadTask(
     val id: Long,
     val fileName: String,
@@ -30,6 +42,7 @@ data class DownloadTask(
     val isTorrent: Boolean = false,
     val progress: Float = 0f,
     val downloadedBytes: Long = 0L,
+    val totalBytes: Long = -1L,
     val totalSizeText: String = "--",
     val speedBytesPerSec: Long = 0L,
     val uploadBytesPerSec: Long = 0L,
@@ -40,7 +53,10 @@ data class DownloadTask(
     val startedAtText: String = "",
     val speedLimitBytesPerSec: Long = 0L,
     val status: TransferStatus = TransferStatus.DOWNLOADING,
-    val statusMessage: String = "Connecting..."
+    val statusMessage: String = "Connecting...",
+    val diagnostic: TransferDiagnostic = TransferDiagnostic.NONE,
+    val errorHint: String = "",
+    val retryCount: Int = 0
 )
 
 object DownloadRepository {
@@ -51,10 +67,15 @@ object DownloadRepository {
         _downloads.update { listOf(task) + it }
     }
 
+    fun replaceAllTasks(tasks: List<DownloadTask>) {
+        _downloads.value = tasks
+    }
+
     fun updateTask(
         id: Long,
         progress: Float? = null,
         downloadedBytes: Long? = null,
+        totalBytes: Long? = null,
         totalSizeText: String? = null,
         speedBytesPerSec: Long? = null,
         uploadBytesPerSec: Long? = null,
@@ -64,7 +85,10 @@ object DownloadRepository {
         speedLimitBytesPerSec: Long? = null,
         url: String? = null,
         status: TransferStatus? = null,
-        statusMessage: String? = null
+        statusMessage: String? = null,
+        diagnostic: TransferDiagnostic? = null,
+        errorHint: String? = null,
+        retryCount: Int? = null
     ) {
         _downloads.update { list ->
             list.map { task ->
@@ -72,6 +96,7 @@ object DownloadRepository {
                     task.copy(
                         progress = progress ?: task.progress,
                         downloadedBytes = downloadedBytes ?: task.downloadedBytes,
+                        totalBytes = totalBytes ?: task.totalBytes,
                         totalSizeText = totalSizeText ?: task.totalSizeText,
                         speedBytesPerSec = speedBytesPerSec ?: task.speedBytesPerSec,
                         uploadBytesPerSec = uploadBytesPerSec ?: task.uploadBytesPerSec,
@@ -81,7 +106,10 @@ object DownloadRepository {
                         speedLimitBytesPerSec = speedLimitBytesPerSec ?: task.speedLimitBytesPerSec,
                         url = url ?: task.url,
                         status = status ?: task.status,
-                        statusMessage = statusMessage ?: task.statusMessage
+                        statusMessage = statusMessage ?: task.statusMessage,
+                        diagnostic = diagnostic ?: task.diagnostic,
+                        errorHint = errorHint ?: task.errorHint,
+                        retryCount = retryCount ?: task.retryCount
                     )
                 } else task
             }
@@ -212,10 +240,14 @@ class DownloadViewModel : ViewModel() {
             BynoxSettingsStore.saveTasks(context, DownloadRepository.downloads.value)
             return
         }
+        val nextRetry = if (task.status == TransferStatus.ERROR) task.retryCount + 1 else task.retryCount
         DownloadRepository.updateTask(
             id = task.id,
             status = TransferStatus.DOWNLOADING,
-            statusMessage = "Resuming...",
+            statusMessage = if (task.status == TransferStatus.ERROR) "Retrying (#$nextRetry)..." else "Resuming...",
+            diagnostic = if (task.status == TransferStatus.ERROR) TransferDiagnostic.RETRYING else TransferDiagnostic.NONE,
+            errorHint = "",
+            retryCount = nextRetry,
             speedBytesPerSec = 0L
         )
         sendStartService(context, task.id, task.url, task.fileName)
@@ -245,7 +277,13 @@ class DownloadViewModel : ViewModel() {
         val clean = newUrl.trim()
         if (clean.isNotBlank()) {
             BynoxNative.updateTaskLink(id, clean)
-            DownloadRepository.updateTask(id = id, url = clean, statusMessage = "Link updated • tap play to resume")
+            DownloadRepository.updateTask(
+                id = id,
+                url = clean,
+                statusMessage = "Link updated • tap play to resume",
+                diagnostic = TransferDiagnostic.NONE,
+                errorHint = ""
+            )
         }
     }
 
@@ -283,5 +321,19 @@ fun formatBytes(bytes: Long): String {
         bytes >= mb -> String.format(Locale.US, "%.2f MB", bytes / mb)
         bytes >= kb -> String.format(Locale.US, "%.1f KB", bytes / kb)
         else -> "$bytes B"
+    }
+}
+
+fun formatEta(task: DownloadTask): String {
+    if (task.status != TransferStatus.DOWNLOADING || task.speedBytesPerSec <= 0L || task.totalBytes <= 0L) {
+        return "—"
+    }
+    val remaining = (task.totalBytes - task.downloadedBytes).coerceAtLeast(0L)
+    if (remaining == 0L) return "0s"
+    val secs = remaining / task.speedBytesPerSec
+    return when {
+        secs >= 3600L -> "${secs / 3600L}h ${(secs % 3600L) / 60L}m"
+        secs >= 60L -> "${secs / 60L}m ${secs % 60L}s"
+        else -> "${secs}s"
     }
 }

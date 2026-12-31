@@ -5,11 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.os.Environment
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,8 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,8 +48,11 @@ private val CardDark: Color get() = activeBynoxPalette.card
 private val PillDark: Color get() = activeBynoxPalette.pill
 private val BorderDark: Color get() = activeBynoxPalette.border
 private val AccentLavender: Color get() = activeBynoxPalette.accent
+private val OnAccent: Color get() = activeBynoxPalette.onAccent
+private val OnAccentContainer: Color get() = activeBynoxPalette.onAccentContainer
 private val AccentCyan: Color get() = activeBynoxPalette.cyan
 private val AccentLime: Color get() = activeBynoxPalette.lime
+private val OnLime: Color get() = activeBynoxPalette.onLime
 private val ErrorCoral: Color get() = activeBynoxPalette.error
 private val TextMain: Color get() = activeBynoxPalette.textMain
 private val TextMuted: Color get() = activeBynoxPalette.textMuted
@@ -59,7 +66,9 @@ enum class FilterTab(val label: String) {
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawableResource(R.color.bynox_oled_bg)
         BynoxSettingsStore.init(this)
         val sharedUrl = extractIncomingUrl(intent)
         setContent {
@@ -72,13 +81,18 @@ class MainActivity : ComponentActivity() {
                     val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
                     controller.isAppearanceLightStatusBars = !palette.isDark
                     controller.isAppearanceLightNavigationBars = !palette.isDark
+                    val bgArgb = palette.bg.toArgb()
+                    window.decorView.setBackgroundColor(bgArgb)
                     @Suppress("DEPRECATION")
                     window.statusBarColor = android.graphics.Color.TRANSPARENT
+                    @Suppress("DEPRECATION")
+                    window.navigationBarColor = palette.card.toArgb()
                 }
             }
             CompositionLocalProvider(LocalBynoxPalette provides palette) {
                 MaterialTheme(
-                    colorScheme = palette.toMaterialColorScheme()
+                    colorScheme = palette.toMaterialColorScheme(),
+                    typography = BynoxTypography
                 ) {
                     Surface(modifier = Modifier.fillMaxSize(), color = palette.bg) {
                         BynoxApp(initialSharedUrl = sharedUrl)
@@ -115,6 +129,7 @@ fun BynoxApp(
 ) {
     val context = LocalContext.current
     val downloads by viewModel.downloads.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var selectedBottomTab by remember { mutableIntStateOf(0) }
     var selectedFilter by remember { mutableStateOf(FilterTab.ALL) }
@@ -206,6 +221,17 @@ fun BynoxApp(
 
     Scaffold(
         containerColor = BgDark,
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = CardDark,
+                    contentColor = TextMain,
+                    actionColor = AccentLavender,
+                    shape = RoundedCornerShape(14.dp)
+                )
+            }
+        },
         topBar = {
             if (isSelectionMode) {
                 Row(
@@ -243,6 +269,8 @@ fun BynoxApp(
                     }
                 }
             } else {
+                val showSpeedMeter = selectedBottomTab != 2 &&
+                    (selectedBottomTab == 0 || totalDownSpeed > 0L || totalUpSpeed > 0L)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -264,54 +292,61 @@ fun BynoxApp(
                             Icon(
                                 imageVector = Icons.Rounded.Bolt,
                                 contentDescription = null,
-                                tint = BgDark,
+                                tint = OnAccent,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = "BYNOX",
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
                             letterSpacing = 3.sp,
                             color = TextMain,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(
-                            onClick = {
-                                showSearchBar = !showSearchBar
-                                if (!showSearchBar) searchQuery = ""
+                        if (selectedBottomTab == 0 || selectedBottomTab == 1) {
+                            IconButton(
+                                onClick = {
+                                    showSearchBar = !showSearchBar
+                                    if (!showSearchBar) searchQuery = ""
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (showSearchBar) Icons.Rounded.Close else Icons.Outlined.Search,
+                                    contentDescription = "Search",
+                                    tint = TextMain
+                                )
                             }
+                        }
+                    }
+
+                    if (showSpeedMeter) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            Icon(
-                                imageVector = if (showSearchBar) Icons.Rounded.Close else Icons.Outlined.Search,
-                                contentDescription = "Search",
-                                tint = TextMain
+                            Text(
+                                text = "↓ ${formatBytes(totalDownSpeed)}/s",
+                                color = AccentCyan,
+                                style = BynoxMonoStyle.copy(
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                            Text(
+                                text = "↑ ${formatBytes(totalUpSpeed)}/s",
+                                color = AccentLime,
+                                style = BynoxMonoStyle.copy(
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Text(
-                            text = "↓ ${formatBytes(totalDownSpeed)}/s",
-                            color = AccentCyan,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "↑ ${formatBytes(totalUpSpeed)}/s",
-                            color = AccentLime,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    if (showSearchBar) {
+                    if (showSearchBar && selectedBottomTab == 0) {
                         Spacer(modifier = Modifier.height(10.dp))
                         OutlinedTextField(
                             value = searchQuery,
@@ -336,7 +371,7 @@ fun BynoxApp(
                 FloatingActionButton(
                     onClick = { showAddMenuSheet = true },
                     containerColor = AccentLavender,
-                    contentColor = BgDark,
+                    contentColor = OnAccent,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.size(58.dp)
                 ) {
@@ -402,7 +437,7 @@ fun BynoxApp(
                             selected = selected,
                             onClick = {
                                 selectedBottomTab = index
-                                if (index == 1) showSearchBar = true
+                                if (index == 2) showSearchBar = false
                             },
                             icon = {
                                 Icon(
@@ -418,7 +453,7 @@ fun BynoxApp(
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = AccentLavender,
+                                selectedIconColor = OnAccentContainer,
                                 selectedTextColor = TextMain,
                                 indicatorColor = AccentLavender.copy(alpha = 0.18f),
                                 unselectedIconColor = TextMuted,
@@ -436,39 +471,139 @@ fun BynoxApp(
                 .padding(padding)
         ) {
             if (selectedBottomTab == 0) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    FilterTab.entries.forEach { tab ->
-                        val count = when (tab) {
-                            FilterTab.ALL -> downloads.size
-                            FilterTab.DOWNLOADING -> downloads.count { it.status == TransferStatus.DOWNLOADING }
-                            FilterTab.SEEDING -> downloads.count { it.status == TransferStatus.SEEDING }
-                            FilterTab.PAUSED -> downloads.count {
-                                it.status == TransferStatus.PAUSED || it.status == TransferStatus.ERROR
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(start = 16.dp, end = 28.dp, top = 8.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilterTab.entries.forEach { tab ->
+                            val count = when (tab) {
+                                FilterTab.ALL -> downloads.size
+                                FilterTab.DOWNLOADING -> downloads.count { it.status == TransferStatus.DOWNLOADING }
+                                FilterTab.SEEDING -> downloads.count { it.status == TransferStatus.SEEDING }
+                                FilterTab.PAUSED -> downloads.count {
+                                    it.status == TransferStatus.PAUSED || it.status == TransferStatus.ERROR
+                                }
                             }
+                            FilterPill(
+                                label = tab.label,
+                                count = count,
+                                selected = selectedFilter == tab,
+                                onClick = { selectedFilter = tab }
+                            )
                         }
-                        FilterPill(
-                            label = tab.label,
-                            count = count,
-                            selected = selectedFilter == tab,
-                            onClick = { selectedFilter = tab }
-                        )
                     }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(24.dp)
+                            .height(48.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Transparent, BgDark)
+                                )
+                            )
+                    )
                 }
 
                 if (filteredDownloads.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "No transfers here.\nTap + to add URL or Magnet link.",
-                            color = TextMuted,
-                            fontSize = 14.sp,
-                            lineHeight = 21.sp
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 28.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = CardDark,
+                                border = BorderStroke(1.dp, BorderDark),
+                                modifier = Modifier.size(56.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SwapVert,
+                                        contentDescription = null,
+                                        tint = AccentLavender,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "No transfers here.",
+                                color = TextMain,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Tap + to add a URL or Magnet link, or use a quick action below.",
+                                color = TextMuted,
+                                fontSize = 13.5.sp,
+                                lineHeight = 20.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val clip = readClipboardText(context)
+                                        if (clip != null) {
+                                            viewModel.buildPreviewTask(clip)?.let { previewTask = it }
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                "Copy an HTTP or magnet link first",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = AccentLavender,
+                                        contentColor = OnAccent
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.ContentPaste,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Paste URL", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                OutlinedButton(
+                                    onClick = { torrentPickerLauncher.launch("*/*") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, BorderDark),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Description,
+                                        contentDescription = null,
+                                        tint = TextMain,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        "Import Torrent",
+                                        color = TextMain,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
                     }
                 } else {
                     LazyColumn(
@@ -508,7 +643,10 @@ fun BynoxApp(
                             previewTask = viewModel.buildPreviewTask(url)
                         }
                     )
-                    2 -> SettingsScreen(downloads = downloads)
+                    2 -> SettingsScreen(
+                        downloads = downloads,
+                        snackbarHostState = snackbarHostState
+                    )
                     else -> AdblockBrowserScreen(
                         initialUrl = browserUrl,
                         onGrabLink = { grabbedUrl ->
@@ -732,7 +870,7 @@ fun BynoxApp(
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = AccentLime,
-                            contentColor = BgDark
+                            contentColor = OnLime
                         )
                     ) {
                         Text("Download", fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -920,18 +1058,32 @@ private fun FilterPill(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (selected) AccentLavender.copy(alpha = 0.25f) else PillDark)
+                    .background(if (selected) AccentLavender.copy(alpha = 0.24f) else PillDark)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = count.toString(),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (selected) AccentLavender else TextMuted
+                    style = BynoxMonoStyle.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = if (selected) OnAccentContainer else TextMuted
                 )
             }
         }
     }
+}
+
+private fun diagnosticBadge(task: DownloadTask): Pair<String, Color>? = when (task.diagnostic) {
+    TransferDiagnostic.EXPIRED_LINK -> "Expired link" to ErrorCoral
+    TransferDiagnostic.STORAGE_ERROR -> "Low storage" to ErrorCoral
+    TransferDiagnostic.SCOPED_STORAGE -> "Scoped Storage" to AccentLavender
+    TransferDiagnostic.NETWORK_OFFLINE -> "Offline" to ErrorCoral
+    TransferDiagnostic.WAITING_WIFI -> "Waiting Wi-Fi" to AccentCyan
+    TransferDiagnostic.WAITING_CHARGING -> "Waiting charger" to AccentCyan
+    TransferDiagnostic.RETRYING -> (if (task.retryCount > 0) "Retry #${task.retryCount}" else "Retry") to AccentLavender
+    TransferDiagnostic.HTTP_ERROR -> "HTTP error" to ErrorCoral
+    TransferDiagnostic.NONE -> null
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -951,11 +1103,12 @@ private fun BynoxTransferCard(
         TransferStatus.PAUSED -> AccentLavender
         TransferStatus.DOWNLOADING -> AccentCyan
     }
+    val badge = diagnosticBadge(task)
 
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = if (isChecked) AccentLavender.copy(alpha = 0.12f) else CardDark,
-        border = BorderStroke(1.dp, if (isChecked) AccentLavender else BorderDark),
+        border = BorderStroke(1.dp, if (isChecked) AccentLavender else if (isError) ErrorCoral.copy(alpha = 0.45f) else BorderDark),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
@@ -987,7 +1140,7 @@ private fun BynoxTransferCard(
                         Icon(
                             imageVector = if (task.isTorrent) Icons.Rounded.Hub else Icons.Rounded.Album,
                             contentDescription = null,
-                            tint = if (task.isTorrent) AccentLavender else TextMuted,
+                            tint = if (task.isTorrent) OnAccentContainer else TextMuted,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1018,7 +1171,7 @@ private fun BynoxTransferCard(
                     Icon(
                         imageVector = actionIcon,
                         contentDescription = "Action",
-                        tint = if (task.status == TransferStatus.COMPLETED) AccentLime else TextMain,
+                        tint = if (task.status == TransferStatus.COMPLETED) AccentLime else if (isError) ErrorCoral else TextMain,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1039,27 +1192,54 @@ private fun BynoxTransferCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = task.statusMessage,
-                    fontSize = 12.sp,
-                    color = if (isError) ErrorCoral else TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (badge != null) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = badge.second.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, badge.second.copy(alpha = 0.4f))
+                        ) {
+                            Text(
+                                text = badge.first,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = badge.second,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = task.statusMessage,
+                        fontSize = 12.sp,
+                        color = if (isError) ErrorCoral else TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = task.totalSizeText,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = AccentLavender
+                    text = if (task.status == TransferStatus.DOWNLOADING && task.speedBytesPerSec > 0L) {
+                        "${(task.progress * 100).toInt()}% • ${formatBytes(task.speedBytesPerSec)}/s"
+                    } else {
+                        task.totalSizeText
+                    },
+                    style = BynoxMonoStyle.copy(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = OnAccentContainer
                 )
             }
         }
     }
 }
 
-// 7. Transfer Detail Screen (Screenshot 6)
+// 7. Transfer Detail Screen
 @Composable
 private fun TransferDetailScreen(
     task: DownloadTask,
@@ -1072,6 +1252,8 @@ private fun TransferDetailScreen(
     var showChangeLinkDialog by remember { mutableStateOf(false) }
     var editedLink by remember(task.url) { mutableStateOf(task.url) }
     var showSpeedLimitDialog by remember { mutableStateOf(false) }
+    val badge = diagnosticBadge(task)
+    val etaText = formatEta(task)
 
     Column(
         modifier = Modifier
@@ -1104,6 +1286,46 @@ private fun TransferDetailScreen(
             fontWeight = FontWeight.Bold
         )
 
+        if (badge != null && task.errorHint.isNotBlank()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = badge.second.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, badge.second.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(
+                            imageVector = if (task.status == TransferStatus.ERROR) Icons.Rounded.ErrorOutline else Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = badge.second,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = badge.first,
+                            color = badge.second,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = task.errorHint,
+                        color = TextMain,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp
+                    )
+                    if (task.diagnostic == TransferDiagnostic.EXPIRED_LINK) {
+                        TextButton(
+                            onClick = { showChangeLinkDialog = true },
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
+                            Text("Replace link now", color = badge.second, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                        }
+                    }
+                }
+            }
+        }
+
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = CardDark,
@@ -1131,8 +1353,10 @@ private fun TransferDetailScreen(
                     Text(
                         text = "${(task.progress * 100).toInt()}%",
                         color = TextMain,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
+                        style = BynoxMonoStyle.copy(
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     )
                 }
                 LinearProgressIndicator(
@@ -1148,7 +1372,7 @@ private fun TransferDetailScreen(
             onClick = onTogglePlayPause,
             modifier = Modifier.fillMaxWidth().height(50.dp),
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = AccentLavender, contentColor = BgDark)
+            colors = ButtonDefaults.buttonColors(containerColor = AccentLavender, contentColor = OnAccent)
         ) {
             Icon(
                 imageVector = if (task.status == TransferStatus.DOWNLOADING) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -1156,7 +1380,11 @@ private fun TransferDetailScreen(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = if (task.status == TransferStatus.DOWNLOADING) "Pause" else "Resume",
+                text = when (task.status) {
+                    TransferStatus.DOWNLOADING -> "Pause"
+                    TransferStatus.ERROR -> "Retry"
+                    else -> "Resume"
+                },
                 fontWeight = FontWeight.Bold
             )
         }
@@ -1181,7 +1409,7 @@ private fun TransferDetailScreen(
             )
             StatTile(
                 label = "Time left",
-                value = "—",
+                value = etaText,
                 valueColor = TextMain,
                 modifier = Modifier.weight(1f)
             )
@@ -1211,14 +1439,18 @@ private fun TransferDetailScreen(
             Row(modifier = Modifier.padding(14.dp).fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Downloading for", color = TextMuted, fontSize = 12.sp)
-                    Text("${task.elapsedSeconds} s", color = TextMain, fontWeight = FontWeight.Bold)
+                    Text(
+                        "${task.elapsedSeconds} s",
+                        color = TextMain,
+                        style = BynoxMonoStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Avg download", color = TextMuted, fontSize = 12.sp)
                     Text(
                         text = if (task.avgSpeedBytesPerSec > 0L) "${formatBytes(task.avgSpeedBytesPerSec)}/s" else "—",
                         color = TextMain,
-                        fontWeight = FontWeight.Bold
+                        style = BynoxMonoStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     )
                 }
             }
@@ -1313,7 +1545,11 @@ private fun StatTile(
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(text = label, color = TextMuted, fontSize = 12.sp)
-            Text(text = value, color = valueColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = value,
+                color = valueColor,
+                style = BynoxMonoStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+            )
         }
     }
 }

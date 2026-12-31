@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.Bynox" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Bynox" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bynox_oled_bg</item>
+        <item name="android:colorBackground">@color/bynox_oled_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/bynox_oled_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Bynox.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/bynox_oled_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/bynox_splash_icon_bg</item>
+        <item name="postSplashScreenTheme">@style/Theme.Bynox</item>
+        <item name="android:windowBackground">@color/bynox_oled_bg</item>
+    </style>
 </resources>

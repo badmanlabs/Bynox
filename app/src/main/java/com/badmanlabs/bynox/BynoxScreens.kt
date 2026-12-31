@@ -10,6 +10,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,6 +35,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.net.URLEncoder
 
@@ -45,6 +50,7 @@ private val ScreenLime: Color get() = activeBynoxPalette.lime
 private val ScreenText: Color get() = activeBynoxPalette.textMain
 private val ScreenMuted: Color get() = activeBynoxPalette.textMuted
 private val ScreenOnAccent: Color get() = activeBynoxPalette.onAccent
+private val ScreenOnAccentContainer: Color get() = activeBynoxPalette.onAccentContainer
 
 @Composable
 fun SearchAndFeedsScreen(
@@ -241,11 +247,67 @@ fun SearchAndFeedsScreen(
 }
 
 @Composable
-fun SettingsScreen(downloads: List<DownloadTask>) {
+fun SettingsScreen(
+    downloads: List<DownloadTask>,
+    snackbarHostState: SnackbarHostState
+) {
     val context = LocalContext.current
     val prefs by BynoxSettingsStore.prefs.collectAsState()
+    val coroutineScope = rememberCoroutineScope()
     var showBackupDialog by remember { mutableStateOf(false) }
     var backupText by remember { mutableStateOf("") }
+    var isImportingBackup by remember { mutableStateOf(false) }
+
+    val saveBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val snapshot = backupText
+        coroutineScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(snapshot.toByteArray(Charsets.UTF_8))
+                    } ?: error("Could not open destination file")
+                }
+            }
+            val msg = if (saved.isSuccess) "Backup saved successfully." else "Failed to save backup: ${saved.exceptionOrNull()?.localizedMessage ?: "unknown error"}"
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isImportingBackup = true
+        coroutineScope.launch {
+            val currentPrefs = BynoxSettingsStore.prefs.value
+            val currentTasks = DownloadRepository.downloads.value
+            val parseResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: throw IllegalArgumentException("Could not read selected file.")
+                    BynoxSettingsStore.parseBackupJson(raw, currentPrefs).getOrThrow()
+                }
+            }
+            isImportingBackup = false
+            parseResult
+                .onSuccess { imported ->
+                    val (merged, addedCount) = BynoxSettingsStore.applyImportedBackup(context, imported, currentTasks)
+                    DownloadRepository.replaceAllTasks(merged)
+                    val skippedNote = if (imported.skippedTaskCount > 0) " (${imported.skippedTaskCount} skipped)" else ""
+                    snackbarHostState.showSnackbar(
+                        "Backup imported: $addedCount new transfer(s) & settings$skippedNote."
+                    )
+                }
+                .onFailure { err ->
+                    snackbarHostState.showSnackbar(
+                        "Invalid backup: ${err.localizedMessage ?: "Unable to parse JSON."}"
+                    )
+                }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -268,7 +330,7 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
                 Icon(
                     Icons.Rounded.Memory,
                     contentDescription = null,
-                    tint = if (BynoxNative.isLoaded) ScreenLime else ScreenAccent
+                    tint = if (BynoxNative.isLoaded) ScreenLime else ScreenOnAccentContainer
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -314,8 +376,7 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
                 Text(
                     "Default Speed Limit: " + if (prefs.defaultSpeedLimitKbps == 0L) "Unlimited" else "${prefs.defaultSpeedLimitKbps} KB/s",
                     color = ScreenText,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
+                    style = BynoxMonoStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0L to "Max", 512L to "512 KB/s", 2048L to "2 MB/s", 5120L to "5 MB/s").forEach { (kbps, label) ->
@@ -331,8 +392,7 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
                             Text(
                                 label,
                                 color = if (active) ScreenOnAccent else ScreenMuted,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                style = BynoxMonoStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
@@ -355,8 +415,8 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
             onToggle = { value -> BynoxSettingsStore.update(context) { it.copy(blockPopups = value) } }
         )
         ToggleSettingCard(
-            title = "Global Privacy Control (Sec-GPC)",
-            subtitle = "Send GPC signal header on browser requests",
+            title = "Global Privacy Control (GPC)",
+            subtitle = "Send Sec-GPC: 1 header on in-app browser requests",
             checked = prefs.sendGpcHeader,
             onToggle = { value -> BynoxSettingsStore.update(context) { it.copy(sendGpcHeader = value) } }
         )
@@ -420,8 +480,8 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            prefs.accent.label,
-                            color = ScreenAccent,
+                            text = if (prefs.accent.recommended) "${prefs.accent.label} • Recommended" else prefs.accent.label,
+                            color = ScreenOnAccentContainer,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -433,6 +493,7 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
                         BynoxAccent.entries.forEach { choice ->
                             val isSelected = prefs.accent == choice
                             val swatch = Color(if (activeBynoxPalette.isDark) choice.darkHex else choice.lightHex)
+                            val checkTint = if (!activeBynoxPalette.isDark) Color.White else Color(0xFF041418)
                             Box(
                                 modifier = Modifier
                                     .size(42.dp)
@@ -456,7 +517,7 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
                                             Icon(
                                                 Icons.Rounded.Check,
                                                 contentDescription = choice.label,
-                                                tint = ScreenOnAccent,
+                                                tint = checkTint,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -465,6 +526,11 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
                             }
                         }
                     }
+                    Text(
+                        "Cyan & Rose are tuned for high contrast on OLED pure-black backgrounds.",
+                        color = ScreenMuted,
+                        fontSize = 11.5.sp
+                    )
                 }
             }
         }
@@ -488,13 +554,55 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Backup, contentDescription = null, tint = ScreenAccent)
+                        Icon(Icons.Outlined.Backup, contentDescription = null, tint = ScreenOnAccentContainer)
                     }
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Export Backup (JSON)", color = ScreenText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Text("Saves settings, theme, accent & queue • no API keys", color = ScreenMuted, fontSize = 12.sp)
+                }
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = ScreenMuted)
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = ScreenCard,
+            border = BorderStroke(1.dp, ScreenBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !isImportingBackup) {
+                    importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                }
+        ) {
+            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ScreenCyan.copy(alpha = 0.14f),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (isImportingBackup) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = ScreenCyan,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else {
+                            Icon(Icons.Outlined.FileOpen, contentDescription = null, tint = ScreenCyan)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Import Backup (JSON)", color = ScreenText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(
+                        if (isImportingBackup) "Validating & restoring in background..."
+                        else "Restore settings & merge queue safely from a JSON file",
+                        color = ScreenMuted,
+                        fontSize = 12.sp
+                    )
                 }
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = ScreenMuted)
             }
@@ -526,19 +634,25 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
                 Text(
                     text = backupText.take(900) + if (backupText.length > 900) "\n..." else "",
                     color = ScreenMuted,
-                    fontSize = 11.sp
+                    style = BynoxMonoStyle.copy(fontSize = 10.5.sp)
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/json"
-                        putExtra(Intent.EXTRA_SUBJECT, "bynox-backup.json")
-                        putExtra(Intent.EXTRA_TEXT, backupText)
-                    }
-                    runCatching { context.startActivity(Intent.createChooser(share, "Share Bynox backup")) }
-                    showBackupDialog = false
-                }) { Text("Share", color = ScreenAccent) }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = {
+                        showBackupDialog = false
+                        saveBackupLauncher.launch("bynox-backup.json")
+                    }) { Text("Save File", color = ScreenCyan) }
+                    TextButton(onClick = {
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_SUBJECT, "bynox-backup.json")
+                            putExtra(Intent.EXTRA_TEXT, backupText)
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(share, "Share Bynox backup")) }
+                        showBackupDialog = false
+                    }) { Text("Share", color = ScreenOnAccentContainer) }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { showBackupDialog = false }) { Text("Close", color = ScreenMuted) }
@@ -642,7 +756,7 @@ fun AdblockBrowserScreen(
                 Text(
                     "Blocked: $blockedCount • GPC: ${if (prefs.sendGpcHeader) "ON" else "OFF"}",
                     color = ScreenMuted,
-                    fontSize = 11.sp,
+                    style = BynoxMonoStyle.copy(fontSize = 11.sp),
                     modifier = Modifier.weight(1f)
                 )
                 Text(
