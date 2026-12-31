@@ -59,6 +59,7 @@ enum class FilterTab(val label: String) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val sharedUrl = extractIncomingUrl(intent)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -70,16 +71,37 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = BgDark) {
-                    BynoxApp()
+                    BynoxApp(initialSharedUrl = sharedUrl)
                 }
             }
+        }
+    }
+
+    private fun extractIncomingUrl(intent: Intent?): String? {
+        if (intent == null) return null
+        return when (intent.action) {
+            Intent.ACTION_VIEW -> intent.dataString?.takeIf { it.isNotBlank() }
+            Intent.ACTION_SEND -> {
+                val raw = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+                raw.lineSequence()
+                    .flatMap { it.split(" ").asSequence() }
+                    .firstOrNull {
+                        it.startsWith("http://", true) ||
+                            it.startsWith("https://", true) ||
+                            it.startsWith("magnet:", true)
+                    }
+            }
+            else -> null
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BynoxApp(viewModel: DownloadViewModel = viewModel()) {
+fun BynoxApp(
+    viewModel: DownloadViewModel = viewModel(),
+    initialSharedUrl: String? = null
+) {
     val context = LocalContext.current
     val downloads by viewModel.downloads.collectAsState()
 
@@ -87,6 +109,7 @@ fun BynoxApp(viewModel: DownloadViewModel = viewModel()) {
     var selectedFilter by remember { mutableStateOf(FilterTab.ALL) }
     var showSearchBar by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var browserUrl by remember { mutableStateOf("https://duckduckgo.com") }
 
     // Selection state
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
@@ -103,6 +126,13 @@ fun BynoxApp(viewModel: DownloadViewModel = viewModel()) {
     var showRemoveSheet by remember { mutableStateOf(false) }
     var showPermanentDeleteSheet by remember { mutableStateOf(false) }
     var activeDetailTaskId by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(Unit) {
+        viewModel.ensureLoaded(context)
+        if (!initialSharedUrl.isNullOrBlank()) {
+            previewTask = viewModel.buildPreviewTask(initialSharedUrl)
+        }
+    }
 
     val torrentPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -425,7 +455,7 @@ fun BynoxApp(viewModel: DownloadViewModel = viewModel()) {
                     ) {
                         items(filteredDownloads, key = { it.id }) { task ->
                             val isChecked = task.id in selectedIds
-                            MaglevStyleTransferCard(
+                            BynoxTransferCard(
                                 task = task,
                                 isSelectionMode = isSelectionMode,
                                 isChecked = isChecked,
@@ -445,13 +475,24 @@ fun BynoxApp(viewModel: DownloadViewModel = viewModel()) {
                     }
                 }
             } else {
-                val placeholderTitle = when (selectedBottomTab) {
-                    1 -> "Torrent & Web Search"
-                    2 -> "Engine & Network Settings"
-                    else -> "Built-in Link Grabber Browser"
-                }
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(text = placeholderTitle, color = TextMuted, fontSize = 15.sp)
+                when (selectedBottomTab) {
+                    1 -> SearchAndFeedsScreen(
+                        onOpenInBrowser = { targetUrl ->
+                            browserUrl = targetUrl
+                            selectedBottomTab = 3
+                        },
+                        onQueueUrl = { url ->
+                            previewTask = viewModel.buildPreviewTask(url)
+                        }
+                    )
+                    2 -> SettingsScreen(downloads = downloads)
+                    else -> AdblockBrowserScreen(
+                        initialUrl = browserUrl,
+                        onGrabLink = { grabbedUrl ->
+                            previewTask = viewModel.buildPreviewTask(grabbedUrl)
+                            selectedBottomTab = 0
+                        }
+                    )
                 }
             }
         }
@@ -871,7 +912,7 @@ private fun FilterPill(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun MaglevStyleTransferCard(
+private fun BynoxTransferCard(
     task: DownloadTask,
     isSelectionMode: Boolean,
     isChecked: Boolean,

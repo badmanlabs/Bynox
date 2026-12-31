@@ -19,11 +19,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.util.concurrent.TimeUnit
@@ -35,6 +37,8 @@ class DownloadService : Service() {
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
         .build()
 
     private val activeJobs = mutableMapOf<Long, Job>()
@@ -42,6 +46,7 @@ class DownloadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        BynoxSettingsStore.init(this)
         createNotificationChannel()
     }
 
@@ -63,12 +68,14 @@ class DownloadService : Service() {
                     pausedIds.add(taskId)
                     activeJobs[taskId]?.cancel()
                     activeJobs.remove(taskId)
+                    BynoxNative.togglePauseOrRetry(taskId)
                     DownloadRepository.updateTask(
                         id = taskId,
                         status = TransferStatus.PAUSED,
                         statusMessage = "Paused",
                         speedBytesPerSec = 0L
                     )
+                    BynoxSettingsStore.saveTasks(this, DownloadRepository.downloads.value)
                     stopIfIdle()
                 }
             }
@@ -94,109 +101,160 @@ class DownloadService : Service() {
         activeJobs[taskId]?.cancel()
         val job = serviceScope.launch {
             try {
-                val request = Request.Builder().url(url).build()
-                val response = client.newCall(request).execute()
-
-                if (!response.isSuccessful) {
-                    if (taskId !in pausedIds) {
-                        DownloadRepository.updateTask(
-                            id = taskId,
-                            status = TransferStatus.ERROR,
-                            statusMessage = "Failed (HTTP ${response.code})",
-                            speedBytesPerSec = 0L
-                        )
-                    }
+                val prefs = BynoxSettingsStore.prefs.value
+                if (prefs.wifiOnly && !prefs.boostModeEnabled && !BynoxSettingsStore.isWifiConnected(this@DownloadService)) {
+                    DownloadRepository.updateTask(
+                        id = taskId,
+                        status = TransferStatus.PAUSED,
+                        statusMessage = "Waiting for Wi-Fi",
+                        speedBytesPerSec = 0L
+                    )
+                    BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
                     return@launch
                 }
 
-                val body = response.body ?: run {
-                    if (taskId !in pausedIds) {
-                        DownloadRepository.updateTask(
-                            id = taskId,
-                            status = TransferStatus.ERROR,
-                            statusMessage = "Empty response",
-                            speedBytesPerSec = 0L
-                        )
-                    }
-                    return@launch
+                // Store active download in app-private partial dir so pause/resume/relink works on Android 10+ Scoped Storage.
+                val partialDir = File(filesDir, "partial").apply { mkdirs() }
+                val partialFile = File(partialDir, "$taskId.part")
+                val existingBytes = if (partialFile.exists()) partialFile.length() else 0L
+
+                val requestBuilder = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "Bynox/1.0 (Android; Rust-Core)")
+                if (existingBytes > 0L) {
+                    requestBuilder.header("Range", "bytes=$existingBytes-")
                 }
 
-                val totalBytes = body.contentLength()
-                val totalText = if (totalBytes > 0) formatBytes(totalBytes) else "Unknown size"
-
-                val outputStream = createDownloadOutputStream(this@DownloadService, fileName) ?: run {
-                    if (taskId !in pausedIds) {
-                        DownloadRepository.updateTask(
-                            id = taskId,
-                            status = TransferStatus.ERROR,
-                            statusMessage = "Storage error",
-                            speedBytesPerSec = 0L
-                        )
+                val response = client.newCall(requestBuilder.build()).execute()
+                response.use { resp ->
+                    if (!resp.isSuccessful && resp.code != 206 && resp.code != 416) {
+                        if (taskId !in pausedIds) {
+                            DownloadRepository.updateTask(
+                                id = taskId,
+                                status = TransferStatus.ERROR,
+                                statusMessage = "Failed (HTTP ${resp.code})",
+                                speedBytesPerSec = 0L
+                            )
+                        }
+                        return@launch
                     }
-                    return@launch
-                }
 
-                body.byteStream().use { input ->
-                    outputStream.use { output ->
-                        val buffer = ByteArray(32 * 1024)
-                        var bytesRead: Int
-                        var totalRead = 0L
-                        var lastTickTime = System.currentTimeMillis()
-                        var bytesSinceLastTick = 0L
+                    val body = resp.body ?: run {
+                        if (taskId !in pausedIds) {
+                            DownloadRepository.updateTask(
+                                id = taskId,
+                                status = TransferStatus.ERROR,
+                                statusMessage = "Empty response",
+                                speedBytesPerSec = 0L
+                            )
+                        }
+                        return@launch
+                    }
 
-                        while (true) {
-                            ensureActive()
-                            if (taskId in pausedIds) break
+                    val isResumed = resp.code == 206 && existingBytes > 0L
+                    val contentRangeTotal = resp.header("Content-Range")
+                        ?.substringAfterLast("/")
+                        ?.takeIf { it != "*" }
+                        ?.toLongOrNull()
+                    val bodyLength = body.contentLength()
+                    val totalBytes = contentRangeTotal
+                        ?: if (isResumed && bodyLength > 0L) existingBytes + bodyLength
+                        else if (bodyLength > 0L) bodyLength
+                        else -1L
 
-                            bytesRead = input.read(buffer)
-                            if (bytesRead == -1) break
+                    val totalText = if (totalBytes > 0L) formatBytes(totalBytes) else "Unknown size"
+                    val startOffset = if (isResumed) existingBytes else 0L
 
-                            ensureActive()
-                            if (taskId in pausedIds) break
+                    // If server ignored Range (200 OK), restart cleanly from 0.
+                    FileOutputStream(partialFile, isResumed).use { output ->
+                        body.byteStream().use { input ->
+                            val buffer = ByteArray(32 * 1024)
+                            var bytesRead: Int
+                            var totalRead = startOffset
+                            var lastTickTime = System.currentTimeMillis()
+                            var bytesSinceLastTick = 0L
+                            var throttleWindowStart = System.currentTimeMillis()
+                            var throttleBytes = 0L
 
-                            output.write(buffer, 0, bytesRead)
-                            totalRead += bytesRead
-                            bytesSinceLastTick += bytesRead
+                            while (true) {
+                                ensureActive()
+                                if (taskId in pausedIds) break
 
-                            val now = System.currentTimeMillis()
-                            val elapsed = now - lastTickTime
-                            if (elapsed >= 500L && taskId !in pausedIds) {
-                                val speed = (bytesSinceLastTick * 1000L) / elapsed
-                                val progress = if (totalBytes > 0) {
-                                    (totalRead.toFloat() / totalBytes).coerceIn(0f, 1f)
-                                } else 0f
+                                bytesRead = input.read(buffer)
+                                if (bytesRead == -1) break
 
-                                DownloadRepository.updateTask(
-                                    id = taskId,
-                                    progress = progress,
-                                    totalSizeText = totalText,
-                                    speedBytesPerSec = speed,
-                                    status = TransferStatus.DOWNLOADING,
-                                    statusMessage = "Downloading • ${formatBytes(totalRead)}"
-                                )
-                                updateNotification(
-                                    title = fileName,
-                                    text = "${(progress * 100).toInt()}% • ${formatBytes(speed)}/s"
-                                )
-                                lastTickTime = now
-                                bytesSinceLastTick = 0L
+                                ensureActive()
+                                if (taskId in pausedIds) break
+
+                                output.write(buffer, 0, bytesRead)
+                                totalRead += bytesRead
+                                bytesSinceLastTick += bytesRead
+                                throttleBytes += bytesRead
+
+                                // Live speed limiter (task override or global default)
+                                val taskLimit = DownloadRepository.downloads.value
+                                    .find { it.id == taskId }?.speedLimitBytesPerSec ?: 0L
+                                val defaultLimit = BynoxSettingsStore.prefs.value.defaultSpeedLimitKbps * 1024L
+                                val limitBps = if (taskLimit > 0L) taskLimit else defaultLimit
+                                if (limitBps > 0L) {
+                                    val expectedMs = (throttleBytes * 1000L) / limitBps
+                                    val actualMs = System.currentTimeMillis() - throttleWindowStart
+                                    if (expectedMs > actualMs) {
+                                        delay((expectedMs - actualMs).coerceAtMost(500L))
+                                    }
+                                    if (actualMs >= 1000L) {
+                                        throttleWindowStart = System.currentTimeMillis()
+                                        throttleBytes = 0L
+                                    }
+                                }
+
+                                val now = System.currentTimeMillis()
+                                val elapsed = now - lastTickTime
+                                if (elapsed >= 450L && taskId !in pausedIds) {
+                                    val speed = (bytesSinceLastTick * 1000L) / elapsed.coerceAtLeast(1L)
+                                    val progress = if (totalBytes > 0L) {
+                                        (totalRead.toFloat() / totalBytes).coerceIn(0f, 1f)
+                                    } else 0f
+
+                                    DownloadRepository.updateTask(
+                                        id = taskId,
+                                        progress = progress,
+                                        downloadedBytes = totalRead,
+                                        totalSizeText = totalText,
+                                        speedBytesPerSec = speed,
+                                        status = TransferStatus.DOWNLOADING,
+                                        statusMessage = (if (isResumed) "Resumed • " else "Downloading • ") + formatBytes(totalRead)
+                                    )
+                                    updateNotification(
+                                        title = fileName,
+                                        text = "${(progress * 100).toInt()}% • ${formatBytes(speed)}/s"
+                                    )
+                                    lastTickTime = now
+                                    bytesSinceLastTick = 0L
+                                }
                             }
                         }
                     }
-                }
 
-                if (taskId !in pausedIds) {
-                    DownloadRepository.updateTask(
-                        id = taskId,
-                        progress = 1f,
-                        totalSizeText = totalText,
-                        speedBytesPerSec = 0L,
-                        status = TransferStatus.COMPLETED,
-                        statusMessage = "Completed"
-                    )
+                    if (taskId !in pausedIds) {
+                        val exported = publishToDownloads(this@DownloadService, partialFile, fileName)
+                        if (exported) {
+                            partialFile.delete()
+                        }
+                        DownloadRepository.updateTask(
+                            id = taskId,
+                            progress = 1f,
+                            downloadedBytes = if (totalBytes > 0L) totalBytes else partialFile.length(),
+                            totalSizeText = totalText,
+                            speedBytesPerSec = 0L,
+                            status = TransferStatus.COMPLETED,
+                            statusMessage = if (exported) "Completed" else "Saved privately"
+                        )
+                        BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
+                    }
                 }
             } catch (_: kotlinx.coroutines.CancellationException) {
-                // Paused or cancelled intentionally
+                // Paused intentionally — partial file kept for resume / relink.
             } catch (e: Exception) {
                 if (taskId !in pausedIds) {
                     DownloadRepository.updateTask(
@@ -205,6 +263,7 @@ class DownloadService : Service() {
                         status = TransferStatus.ERROR,
                         statusMessage = e.localizedMessage ?: "Connection interrupted"
                     )
+                    BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
                 }
             } finally {
                 activeJobs.remove(taskId)
@@ -212,6 +271,19 @@ class DownloadService : Service() {
             }
         }
         activeJobs[taskId] = job
+    }
+
+    private fun publishToDownloads(context: Context, source: File, fileName: String): Boolean {
+        return runCatching {
+            val out: OutputStream? = createDownloadOutputStream(context, fileName)
+            if (out == null) return false
+            out.use { output ->
+                FileInputStream(source).use { input ->
+                    input.copyTo(output, bufferSize = 32 * 1024)
+                }
+            }
+            true
+        }.getOrDefault(false)
     }
 
     private fun stopIfIdle() {
