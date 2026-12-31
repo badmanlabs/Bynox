@@ -14,3 +14,5 @@ bynox-core = { path = "../crates/bynox-core" }
 eframe = "=0.29.1"
 egui = "=0.29.1"
 rfd = "=0.15.1"
+
+[workspace]
