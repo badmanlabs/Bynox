@@ -36,14 +36,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import java.io.ByteArrayInputStream
 import java.net.URLEncoder
 
-private val ScreenBg = Color(0xFF0A0B0F)
-private val ScreenCard = Color(0xFF14161F)
-private val ScreenBorder = Color(0xFF262A3A)
-private val ScreenAccent = Color(0xFFB4A5F8)
-private val ScreenCyan = Color(0xFF2DD4BF)
-private val ScreenLime = Color(0xFFA3E635)
-private val ScreenText = Color(0xFFF3F4F6)
-private val ScreenMuted = Color(0xFF8E95A5)
+private val ScreenBg: Color get() = activeBynoxPalette.bg
+private val ScreenCard: Color get() = activeBynoxPalette.card
+private val ScreenBorder: Color get() = activeBynoxPalette.border
+private val ScreenAccent: Color get() = activeBynoxPalette.accent
+private val ScreenCyan: Color get() = activeBynoxPalette.cyan
+private val ScreenLime: Color get() = activeBynoxPalette.lime
+private val ScreenText: Color get() = activeBynoxPalette.textMain
+private val ScreenMuted: Color get() = activeBynoxPalette.textMuted
+private val ScreenOnAccent: Color get() = activeBynoxPalette.onAccent
 
 @Composable
 fun SearchAndFeedsScreen(
@@ -329,7 +330,7 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
                         ) {
                             Text(
                                 label,
-                                color = if (active) Color(0xFF0A0B0F) else ScreenMuted,
+                                color = if (active) ScreenOnAccent else ScreenMuted,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -385,7 +386,7 @@ fun SettingsScreen(downloads: List<DownloadTask>) {
                     ) {
                         Text(
                             mode.label,
-                            color = if (active) Color(0xFF0A0B0F) else ScreenMuted,
+                            color = if (active) ScreenOnAccent else ScreenMuted,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -648,7 +649,7 @@ fun AdblockBrowserScreen(
                     detectedMediaUrl = null
                 },
                 containerColor = ScreenCyan,
-                contentColor = Color(0xFF0A0B0F),
+                contentColor = ScreenOnAccent,
                 icon = { Icon(Icons.Rounded.Download, contentDescription = null) },
                 text = { Text("Save detected media", fontWeight = FontWeight.Bold) },
                 modifier = Modifier

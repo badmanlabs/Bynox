@@ -39,16 +39,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-private val BgDark = Color(0xFF0A0B0F)
-private val CardDark = Color(0xFF14161F)
-private val PillDark = Color(0xFF1A1D28)
-private val BorderDark = Color(0xFF262A3A)
-private val AccentLavender = Color(0xFFB4A5F8)
-private val AccentCyan = Color(0xFF2DD4BF)
-private val AccentLime = Color(0xFFA3E635)
-private val ErrorCoral = Color(0xFFF87171)
-private val TextMain = Color(0xFFF3F4F6)
-private val TextMuted = Color(0xFF8E95A5)
+private val BgDark: Color get() = activeBynoxPalette.bg
+private val CardDark: Color get() = activeBynoxPalette.card
+private val PillDark: Color get() = activeBynoxPalette.pill
+private val BorderDark: Color get() = activeBynoxPalette.border
+private val AccentLavender: Color get() = activeBynoxPalette.accent
+private val AccentCyan: Color get() = activeBynoxPalette.cyan
+private val AccentLime: Color get() = activeBynoxPalette.lime
+private val ErrorCoral: Color get() = activeBynoxPalette.error
+private val TextMain: Color get() = activeBynoxPalette.textMain
+private val TextMuted: Color get() = activeBynoxPalette.textMuted
 
 enum class FilterTab(val label: String) {
     ALL("All"),
@@ -60,19 +60,29 @@ enum class FilterTab(val label: String) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        BynoxSettingsStore.init(this)
         val sharedUrl = extractIncomingUrl(intent)
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    background = BgDark,
-                    surface = CardDark,
-                    primary = AccentLavender,
-                    onBackground = TextMain,
-                    onSurface = TextMain
-                )
-            ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = BgDark) {
-                    BynoxApp(initialSharedUrl = sharedUrl)
+            val prefs by BynoxSettingsStore.prefs.collectAsState()
+            val palette = paletteFor(prefs.themeMode)
+            activeBynoxPalette = palette
+            val view = androidx.compose.ui.platform.LocalView.current
+            if (!view.isInEditMode) {
+                SideEffect {
+                    val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = !palette.isDark
+                    controller.isAppearanceLightNavigationBars = !palette.isDark
+                    @Suppress("DEPRECATION")
+                    window.statusBarColor = android.graphics.Color.TRANSPARENT
+                }
+            }
+            CompositionLocalProvider(LocalBynoxPalette provides palette) {
+                MaterialTheme(
+                    colorScheme = palette.toMaterialColorScheme()
+                ) {
+                    Surface(modifier = Modifier.fillMaxSize(), color = palette.bg) {
+                        BynoxApp(initialSharedUrl = sharedUrl)
+                    }
                 }
             }
         }

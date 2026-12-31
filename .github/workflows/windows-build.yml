@@ -1,4 +1,4 @@
-name: Build Bynox Desktop (Windows)
+name: Build Bynox Desktop (Native Windows App)
 
 on:
   push:
@@ -17,7 +17,7 @@ on:
 
 jobs:
   windows-build:
-    name: Build Bynox Windows x64
+    name: Build Native Bynox.exe (Windows x64)
     runs-on: windows-latest
     permissions:
       contents: write
@@ -26,27 +26,28 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Run Rust workspace tests
+      - name: Run Rust core tests
         working-directory: rust
         run: cargo test --verbose
 
-      - name: Build Bynox.exe (Release)
-        working-directory: rust
-        run: cargo build --release -p bynox-desktop
+      - name: Build Native GUI Bynox.exe (eframe/egui)
+        working-directory: rust/desktop-native
+        run: cargo build --release
 
       - name: Package Bynox-Windows-x64.zip
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/Bynox-Windows-x64 | Out-Null
-          Copy-Item rust/target/release/Bynox.exe dist/Bynox-Windows-x64/Bynox.exe
+          Copy-Item rust/desktop-native/target/release/Bynox.exe dist/Bynox-Windows-x64/Bynox.exe
           Copy-Item -Recurse desktop/browser-extension dist/Bynox-Windows-x64/browser-extension
           @"
-          Bynox Desktop (Windows x64)
-          ===========================
-          1. Run Bynox.exe (Windows 10/11 opens a native Edge app window automatically).
-          2. Optional: Load the 'browser-extension' folder as an unpacked extension in Chrome, Edge, or Brave
+          Bynox Native Desktop App (Windows x64)
+          ======================================
+          1. Double-click Bynox.exe to open the native desktop app (no browser / no web app needed).
+          2. Switch between OLED, Dim, and Light themes anytime from the bottom of the left sidebar or Settings.
+          3. Optional: Load the 'browser-extension' folder as an unpacked extension in Chrome, Edge, or Brave
              to capture downloads automatically with authenticated session cookies.
-          3. Multi-network tip: Plug in Wi-Fi + USB tethered phone (each with its own internet connection).
+          4. Multi-network boost: Connect Wi-Fi + USB tethered phone (each with its own internet connection).
              Bynox binds download chunks across your enabled adapters using Windows' built-in curl.exe.
           "@ | Set-Content -Path dist/Bynox-Windows-x64/README-Windows.txt
           Compress-Archive -Path dist/Bynox-Windows-x64/* -DestinationPath dist/Bynox-Windows-x64.zip -Force
@@ -57,7 +58,7 @@ jobs:
           name: Bynox-Windows-x64
           path: |
             dist/Bynox-Windows-x64.zip
-            rust/target/release/Bynox.exe
+            rust/desktop-native/target/release/Bynox.exe
 
       - name: Publish GitHub Release on desktop-v* tag
         if: startsWith(github.ref, 'refs/tags/desktop-v')
@@ -67,19 +68,21 @@ jobs:
         run: |
           $tag = $env:GITHUB_REF_NAME
           $hash = (Get-FileHash dist/Bynox-Windows-x64.zip -Algorithm SHA256).Hash.ToLower()
-          $exeHash = (Get-FileHash rust/target/release/Bynox.exe -Algorithm SHA256).Hash.ToLower()
+          $exeHash = (Get-FileHash rust/desktop-native/target/release/Bynox.exe -Algorithm SHA256).Hash.ToLower()
           @"
-          ### Bynox Desktop for Windows ($tag)
-          - Standalone ``Bynox.exe`` powered by ``bynox-core`` (zero external crate bloat, dark desktop app UI)
-          - **Multi-network bandwidth aggregation**: discover Wi-Fi, Ethernet, USB tethered phone & VPN adapters, enable/disable mid-download, customize names & colors, weighted chunk queue + tail-chunk racing (hedging), per-network speed limits
-          - **Browser integration**: included ``browser-extension/`` (Manifest V3 for Chrome/Edge/Brave/Firefox) capturing downloads & context-menu links with Cookie/Referer/UA headers, excluded domains, and minimum file-size threshold
+          ### Bynox Native Desktop App for Windows ($tag)
+          - **Real native GPU-accelerated Windows app** built with Rust (``eframe`` / ``egui`` + ``bynox-core``) — **no browser, no Electron, no web app**
+          - **OLED, Dim, and Light themes** (live switcher in sidebar & Settings)
+          - **Native Windows file/folder pickers** (``rfd``) for ``.torrent``, ``.nzb``, download folder, and JSON backup export
+          - **Multi-network bandwidth aggregation**: Wi-Fi, Ethernet, USB tethered phone & VPN adapter discovery, enable/disable mid-download, custom names & colors, weighted chunk heatmap + tail-chunk racing (hedging), per-network speed limits
           - **Download management**: HTTP/HTTPS Range pause & resume across restarts, expired link swap (relink), queue ordering & max concurrency, bulk actions, auto category folders, magnet / ``.torrent`` / Usenet ``.nzb`` parsers
           - **Bandwidth & Schedule**: global & per-network speed caps, one-click **Slow Mode** for calls/streaming, Daily/Weekly/Monthly data allowances, and day-of-week + time-window scheduler
+          - **Browser integration**: background capture API (``127.0.0.1:47621``) + included ``browser-extension/`` (MV3 for Chrome/Edge/Brave/Firefox)
 
           ### Checksums (SHA-256)
           - ``Bynox-Windows-x64.zip``: ``$hash``
           - ``Bynox.exe``: ``$exeHash``
           "@ | Set-Content -Path release-notes-win.md
-          gh release create $tag dist/Bynox-Windows-x64.zip rust/target/release/Bynox.exe `
-            --title "Bynox Desktop $tag (Windows)" `
+          gh release create $tag dist/Bynox-Windows-x64.zip rust/desktop-native/target/release/Bynox.exe `
+            --title "Bynox Native $tag (Windows)" `
             --notes-file release-notes-win.md

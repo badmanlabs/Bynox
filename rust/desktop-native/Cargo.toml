@@ -1,0 +1,16 @@
+[package]
+name = "bynox-native"
+version = "0.2.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Native GPU-accelerated desktop app for Bynox (Windows/Linux/macOS) built with eframe/egui — no browser or web app."
+
+[[bin]]
+name = "Bynox"
+path = "src/main.rs"
+
+[dependencies]
+bynox-core = { path = "../crates/bynox-core" }
+eframe = "=0.29.1"
+egui = "=0.29.1"
+rfd = "=0.15.1"
