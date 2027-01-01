@@ -2,7 +2,7 @@
 
 All notable changes to Bynox are documented in this file.
 
-## [Unreleased]
+## [0.3.2] — 2027-01-01
 
 ### Added
 - **Retro Mode (Optional HUD Theme):** Added a `Retro Mode` toggle in **Settings → Appearance** (default OFF), persisted in `SharedPreferences` and included in JSON backup export/import (backward-compatible with existing backups). Switches the app shell, cards, filter pills, buttons, navigation bar, and top speed meter to a cohesive recessed dark navy/slate HUD (plus light-slate HUD variant) with crisp framing borders and `JetBrains Mono` (`tnum`) readouts while keeping the default OLED + Cyan/Rose theme untouched.

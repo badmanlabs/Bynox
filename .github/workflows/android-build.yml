@@ -99,12 +99,9 @@ jobs:
           SHA256=$(sha256sum "$APK_NAME" | awk '{print $1}')
           {
             echo "### Highlights"
-            echo "- **OLED Cold-Start Splash Screen:** Pure-black \`#000000\` \`Theme.SplashScreen\` launch theme across API 26+/27+/31+ — no white startup flash"
-            echo "- **Typography:** Bundled static **Inter** (UI) and **JetBrains Mono** (\`tnum\`, tabular numerals) for jitter-free speeds, sizes, percentages, and ETAs"
-            echo "- **Theme & Contrast Polish:** Halation-free OLED surfaces, WCAG AA contrast across all 6 accents, **Cyan** default alongside **Rose** as recommended presets"
-            echo "- **Transfers UI Polish:** Edge-faded filter pill row (\`Paused\` never clipped), contextual speed meter (hidden on Settings), empty-state quick actions (**Paste URL** / **Import Torrent**), and \`Global Privacy Control (GPC)\` label"
-            echo "- **Import & Export Backup (JSON):** Full \`OpenDocument\` import on \`Dispatchers.IO\` with schema validation, **Save File** export, and Snackbar feedback"
-            echo "- **Diagnostics & Guards:** Per-transfer error/diagnostic badges, actionable hints, live ETA, retry tracking, pre-start network/Wi-Fi/charging/storage checks, and HTTP \`416\` length fix"
+            echo "- **Retro Mode (Optional HUD Theme):** Toggle in **Settings → Appearance** (default OFF, persisted & included in JSON backup export/import). Switches the app shell, cards, filter pills, buttons, nav bar, and top speed bar to a recessed dark navy/slate HUD (plus light-slate variant) with crisp framing borders and \`JetBrains Mono\` (\`tnum\`) readouts"
+            echo "- **Stateful Segmented Progress Bar:** Discrete chunk/block progress bars (\`RetroSegmentedProgressBar\`) on transfer cards and \`TransferDetailScreen\`: Lime-Green (\`DOWNLOADING\`), Orange/Amber (\`PAUSED\`), Red (\`ERROR\`), and calm Cyan (\`COMPLETED\` / \`SEEDING\`)"
+            echo "- **OLED Default Intact:** Pure-black \`#000000\` OLED + **Cyan/Rose** theme, \`Theme.SplashScreen\` cold-start fix, static **Inter** + **JetBrains Mono** fonts, **Import/Export Backup (JSON)**, diagnostics & pre-start guards"
             echo ""
             echo "### APK Checksum"
             echo "- \`$APK_NAME\` SHA-256: \`$SHA256\`"
