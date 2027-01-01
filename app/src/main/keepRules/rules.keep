@@ -10,3 +10,9 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+
+# Preserve Rust JNI bridge methods and reflection entrypoints in release builds
+-keep class com.badmanlabs.bynox.BynoxNative { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}

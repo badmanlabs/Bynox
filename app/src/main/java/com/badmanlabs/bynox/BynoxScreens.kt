@@ -643,7 +643,7 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Bynox v0.3.4", color = ScreenText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Bynox v0.3.5", color = ScreenText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Text(
                     "GPL-3.0-or-later • Open-source download manager for Android. No ads, no analytics, no accounts.",
                     color = ScreenMuted,

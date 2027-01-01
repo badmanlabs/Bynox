@@ -2,6 +2,12 @@
 
 All notable changes to Bynox are documented in this file.
 
+## [0.3.5] — 2027-01-01
+
+### Fixed
+- **Release Compatibility & Signing:** Enabled APK Signature Schemes **v1, v2, and v3** in `app/build.gradle.kts` for universal Android installer compatibility.
+- **R8 JNI Safety:** Added explicit keep rules for `BynoxNative` and native JNI methods in `app/src/main/keepRules/rules.keep`.
+
 ## [0.3.4] — 2027-01-01
 
 ### Changed

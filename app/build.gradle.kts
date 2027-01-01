@@ -32,6 +32,9 @@ android {
                 storePassword = System.getenv("BYNOX_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("BYNOX_KEY_ALIAS")
                 keyPassword = System.getenv("BYNOX_KEY_PASSWORD")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
