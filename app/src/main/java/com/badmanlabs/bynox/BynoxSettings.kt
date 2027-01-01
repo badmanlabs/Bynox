@@ -49,6 +49,7 @@ data class RssFeedRule(
 data class BynoxPreferences(
     val themeMode: BynoxThemeMode = BynoxThemeMode.OLED,
     val accent: BynoxAccent = BynoxAccent.CYAN,
+    val retroMode: Boolean = false,
     val wifiOnly: Boolean = false,
     val chargingOnly: Boolean = false,
     val boostModeEnabled: Boolean = false,
@@ -126,6 +127,7 @@ object BynoxSettingsStore {
         val obj = JSONObject().apply {
             put("themeMode", p.themeMode.name)
             put("accent", p.accent.name)
+            put("retroMode", p.retroMode)
             put("wifiOnly", p.wifiOnly)
             put("chargingOnly", p.chargingOnly)
             put("boostModeEnabled", p.boostModeEnabled)
@@ -190,6 +192,7 @@ object BynoxSettingsStore {
         return BynoxPreferences(
             themeMode = mode,
             accent = accent,
+            retroMode = obj.optBoolean("retroMode", false),
             wifiOnly = obj.optBoolean("wifiOnly", false),
             chargingOnly = obj.optBoolean("chargingOnly", false),
             boostModeEnabled = obj.optBoolean("boostModeEnabled", false),
@@ -241,6 +244,7 @@ object BynoxSettingsStore {
             if (rustBackup != null) put("rustSnapshot", rustBackup)
             put("themeMode", p.themeMode.name)
             put("accent", p.accent.name)
+            put("retroMode", p.retroMode)
             put("wifiOnly", p.wifiOnly)
             put("chargingOnly", p.chargingOnly)
             put("boostModeEnabled", p.boostModeEnabled)
@@ -335,6 +339,7 @@ object BynoxSettingsStore {
         val newPrefs = currentPrefs.copy(
             themeMode = themeMode,
             accent = accent,
+            retroMode = obj.optBoolean("retroMode", currentPrefs.retroMode),
             wifiOnly = obj.optBoolean("wifiOnly", currentPrefs.wifiOnly),
             chargingOnly = obj.optBoolean("chargingOnly", currentPrefs.chargingOnly),
             boostModeEnabled = obj.optBoolean("boostModeEnabled", currentPrefs.boostModeEnabled),

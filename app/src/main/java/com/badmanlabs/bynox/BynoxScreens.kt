@@ -321,9 +321,9 @@ fun SettingsScreen(
 
         // Engine Status Card
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = activeBynoxPalette.cardShape,
             color = ScreenCard,
-            border = BorderStroke(1.dp, ScreenBorder),
+            border = BorderStroke(activeBynoxPalette.borderWidth, ScreenBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -367,9 +367,9 @@ fun SettingsScreen(
 
         // Default speed limit selector
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = activeBynoxPalette.cardShape,
             color = ScreenCard,
-            border = BorderStroke(1.dp, ScreenBorder),
+            border = BorderStroke(activeBynoxPalette.borderWidth, ScreenBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -382,8 +382,8 @@ fun SettingsScreen(
                     listOf(0L to "Max", 512L to "512 KB/s", 2048L to "2 MB/s", 5120L to "5 MB/s").forEach { (kbps, label) ->
                         val active = prefs.defaultSpeedLimitKbps == kbps
                         Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (active) ScreenAccent else ScreenBg,
+                            shape = RoundedCornerShape(activeBynoxPalette.pillCorner),
+                            color = if (active) ScreenAccent else if (activeBynoxPalette.isRetro) activeBynoxPalette.trackBg else ScreenBg,
                             border = BorderStroke(1.dp, if (active) ScreenAccent else ScreenBorder),
                             modifier = Modifier.clickable {
                                 BynoxSettingsStore.update(context) { it.copy(defaultSpeedLimitKbps = kbps) }
@@ -422,10 +422,16 @@ fun SettingsScreen(
         )
 
         SectionLabel("Appearance")
+        ToggleSettingCard(
+            title = "Retro Mode",
+            subtitle = "Classic HUD framing, recessed slate tracks & segmented block progress bars",
+            checked = prefs.retroMode,
+            onToggle = { value -> BynoxSettingsStore.update(context) { it.copy(retroMode = value) } }
+        )
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = activeBynoxPalette.cardShape,
             color = ScreenCard,
-            border = BorderStroke(1.dp, ScreenBorder),
+            border = BorderStroke(activeBynoxPalette.borderWidth, ScreenBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -433,18 +439,26 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Theme", color = ScreenText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (activeBynoxPalette.isRetro) "THEME" else "Theme",
+                        color = ScreenText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(ScreenBg, RoundedCornerShape(14.dp))
+                            .background(
+                                if (activeBynoxPalette.isRetro) activeBynoxPalette.trackBg else ScreenBg,
+                                RoundedCornerShape(if (activeBynoxPalette.isRetro) 4.dp else 14.dp)
+                            )
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         BynoxThemeMode.entries.forEach { mode ->
                             val active = prefs.themeMode == mode
                             Surface(
-                                shape = RoundedCornerShape(11.dp),
+                                shape = RoundedCornerShape(if (activeBynoxPalette.isRetro) 3.dp else 11.dp),
                                 color = if (active) ScreenAccent else Color.Transparent,
                                 modifier = Modifier
                                     .weight(1f)
@@ -457,9 +471,9 @@ fun SettingsScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        mode.label,
+                                        if (activeBynoxPalette.isRetro) mode.label.uppercase() else mode.label,
                                         color = if (active) ScreenOnAccent else ScreenMuted,
-                                        fontSize = 13.sp,
+                                        fontSize = if (activeBynoxPalette.isRetro) 12.sp else 13.sp,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                                     )
                                 }
@@ -473,7 +487,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Accent color",
+                            if (activeBynoxPalette.isRetro) "ACCENT COLOR" else "Accent color",
                             color = ScreenText,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -494,12 +508,13 @@ fun SettingsScreen(
                             val isSelected = prefs.accent == choice
                             val swatch = Color(if (activeBynoxPalette.isDark) choice.darkHex else choice.lightHex)
                             val checkTint = if (!activeBynoxPalette.isDark) Color.White else Color(0xFF041418)
+                            val swatchShape = if (activeBynoxPalette.isRetro) RoundedCornerShape(4.dp) else androidx.compose.foundation.shape.CircleShape
                             Box(
                                 modifier = Modifier
                                     .size(42.dp)
                                     .background(
                                         if (isSelected) swatch.copy(alpha = 0.22f) else Color.Transparent,
-                                        androidx.compose.foundation.shape.CircleShape
+                                        swatchShape
                                     )
                                     .clickable {
                                         BynoxSettingsStore.update(context) { it.copy(accent = choice) }
@@ -507,7 +522,7 @@ fun SettingsScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Surface(
-                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    shape = swatchShape,
                                     color = swatch,
                                     border = if (isSelected) BorderStroke(2.dp, ScreenText) else null,
                                     modifier = Modifier.size(30.dp)
@@ -537,9 +552,9 @@ fun SettingsScreen(
 
         SectionLabel("Backup & About")
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = activeBynoxPalette.cardShape,
             color = ScreenCard,
-            border = BorderStroke(1.dp, ScreenBorder),
+            border = BorderStroke(activeBynoxPalette.borderWidth, ScreenBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable {
@@ -549,8 +564,9 @@ fun SettingsScreen(
         ) {
             Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ScreenAccent.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(activeBynoxPalette.compactCorner),
+                    color = if (activeBynoxPalette.isRetro) activeBynoxPalette.trackBg else ScreenAccent.copy(alpha = 0.14f),
+                    border = if (activeBynoxPalette.isRetro) BorderStroke(1.dp, ScreenBorder) else null,
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -560,16 +576,16 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Export Backup (JSON)", color = ScreenText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Saves settings, theme, accent & queue • no API keys", color = ScreenMuted, fontSize = 12.sp)
+                    Text("Saves settings, theme, accent, Retro Mode & queue • no API keys", color = ScreenMuted, fontSize = 12.sp)
                 }
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = ScreenMuted)
             }
         }
 
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = activeBynoxPalette.cardShape,
             color = ScreenCard,
-            border = BorderStroke(1.dp, ScreenBorder),
+            border = BorderStroke(activeBynoxPalette.borderWidth, ScreenBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = !isImportingBackup) {
@@ -578,8 +594,9 @@ fun SettingsScreen(
         ) {
             Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ScreenCyan.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(activeBynoxPalette.compactCorner),
+                    color = if (activeBynoxPalette.isRetro) activeBynoxPalette.trackBg else ScreenCyan.copy(alpha = 0.14f),
+                    border = if (activeBynoxPalette.isRetro) BorderStroke(1.dp, ScreenBorder) else null,
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -609,9 +626,9 @@ fun SettingsScreen(
         }
 
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = activeBynoxPalette.cardShape,
             color = ScreenCard,
-            border = BorderStroke(1.dp, ScreenBorder),
+            border = BorderStroke(activeBynoxPalette.borderWidth, ScreenBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -863,12 +880,12 @@ private fun isDirectFileUrl(lower: String): Boolean =
 
 @Composable
 private fun SectionLabel(text: String) {
+    val isRetro = activeBynoxPalette.isRetro
     Text(
-        text = text.uppercase(),
-        color = ScreenAccent,
-        fontSize = 11.sp,
-        letterSpacing = 0.8.sp,
-        fontWeight = FontWeight.Bold,
+        text = if (isRetro) "[ ${text.uppercase()} ]" else text.uppercase(),
+        color = if (isRetro) ScreenCyan else ScreenAccent,
+        style = if (isRetro) BynoxMonoStyle.copy(fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+        else LocalTextStyle.current.copy(fontSize = 11.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.Bold),
         modifier = Modifier.padding(top = 10.dp, start = 4.dp)
     )
 }
@@ -880,10 +897,15 @@ private fun ToggleSettingCard(
     checked: Boolean,
     onToggle: (Boolean) -> Unit
 ) {
+    val palette = activeBynoxPalette
+    val isRetro = palette.isRetro
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = palette.cardShape,
         color = ScreenCard,
-        border = BorderStroke(1.dp, if (checked) ScreenAccent.copy(alpha = 0.35f) else ScreenBorder),
+        border = BorderStroke(
+            width = palette.borderWidth,
+            color = if (checked) ScreenAccent.copy(alpha = if (isRetro) 0.7f else 0.35f) else ScreenBorder
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onToggle(!checked) }
@@ -904,7 +926,7 @@ private fun ToggleSettingCard(
                     checkedThumbColor = ScreenOnAccent,
                     checkedTrackColor = ScreenAccent,
                     uncheckedThumbColor = ScreenMuted,
-                    uncheckedTrackColor = ScreenBg,
+                    uncheckedTrackColor = if (isRetro) palette.trackBg else ScreenBg,
                     uncheckedBorderColor = ScreenBorder
                 )
             )

@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
         val sharedUrl = extractIncomingUrl(intent)
         setContent {
             val prefs by BynoxSettingsStore.prefs.collectAsState()
-            val palette = paletteFor(prefs.themeMode, prefs.accent)
+            val palette = paletteFor(prefs.themeMode, prefs.accent, prefs.retroMode)
             activeBynoxPalette = palette
             val view = androidx.compose.ui.platform.LocalView.current
             if (!view.isInEditMode) {
@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalBynoxPalette provides palette) {
                 MaterialTheme(
                     colorScheme = palette.toMaterialColorScheme(),
-                    typography = BynoxTypography
+                    typography = if (palette.isRetro) BynoxRetroTypography else BynoxTypography
                 ) {
                     Surface(modifier = Modifier.fillMaxSize(), color = palette.bg) {
                         BynoxApp(initialSharedUrl = sharedUrl)
@@ -219,6 +219,13 @@ fun BynoxApp(
         }
     }
 
+    val isRetro = activeBynoxPalette.isRetro
+    val trackBg = activeBynoxPalette.trackBg
+    val borderW = activeBynoxPalette.borderWidth
+    val cardShape = activeBynoxPalette.cardShape
+    val btnShape = activeBynoxPalette.buttonShape
+    val compactCorner = activeBynoxPalette.compactCorner
+
     Scaffold(
         containerColor = BgDark,
         snackbarHost = {
@@ -228,44 +235,48 @@ fun BynoxApp(
                     containerColor = CardDark,
                     contentColor = TextMain,
                     actionColor = AccentLavender,
-                    shape = RoundedCornerShape(14.dp)
+                    shape = btnShape
                 )
             }
         },
         topBar = {
             if (isSelectionMode) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(CardDark)
-                        .statusBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { selectedIds = emptySet() }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear selection", tint = TextMain)
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "${selectedIds.size} selected",
-                        color = TextMain,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    val allSelected = filteredDownloads.isNotEmpty() &&
-                            filteredDownloads.all { it.id in selectedIds }
-                    IconButton(
-                        onClick = {
-                            selectedIds = if (allSelected) emptySet()
-                            else filteredDownloads.map { it.id }.toSet()
-                        }
+                Column(modifier = Modifier.fillMaxWidth().background(CardDark)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (allSelected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
-                            contentDescription = "Select all",
-                            tint = AccentLavender
+                        IconButton(onClick = { selectedIds = emptySet() }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear selection", tint = TextMain)
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${selectedIds.size} selected",
+                            color = TextMain,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
                         )
+                        val allSelected = filteredDownloads.isNotEmpty() &&
+                                filteredDownloads.all { it.id in selectedIds }
+                        IconButton(
+                            onClick = {
+                                selectedIds = if (allSelected) emptySet()
+                                else filteredDownloads.map { it.id }.toSet()
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (allSelected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                                contentDescription = "Select all",
+                                tint = AccentLavender
+                            )
+                        }
+                    }
+                    if (isRetro) {
+                        HorizontalDivider(color = BorderDark, thickness = 1.dp)
                     }
                 }
             } else {
@@ -274,94 +285,174 @@ fun BynoxApp(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(BgDark)
+                        .background(if (isRetro) CardDark else BgDark)
                         .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Brush.linearGradient(listOf(AccentCyan, AccentLavender))),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Bolt,
-                                contentDescription = null,
-                                tint = OnAccent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "BYNOX",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            letterSpacing = 3.sp,
-                            color = TextMain,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (selectedBottomTab == 0 || selectedBottomTab == 1) {
-                            IconButton(
-                                onClick = {
-                                    showSearchBar = !showSearchBar
-                                    if (!showSearchBar) searchQuery = ""
-                                }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(if (isRetro) 4.dp else 10.dp))
+                                    .background(
+                                        if (isRetro) Brush.linearGradient(listOf(AccentCyan, activeBynoxPalette.lime))
+                                        else Brush.linearGradient(listOf(AccentCyan, AccentLavender))
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = if (showSearchBar) Icons.Rounded.Close else Icons.Outlined.Search,
-                                    contentDescription = "Search",
-                                    tint = TextMain
+                                    imageVector = Icons.Rounded.Bolt,
+                                    contentDescription = null,
+                                    tint = if (isRetro) Color(0xFF061016) else OnAccent,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "BYNOX",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    letterSpacing = 3.sp,
+                                    color = TextMain
+                                )
+                                if (isRetro) {
+                                    Surface(
+                                        shape = RoundedCornerShape(3.dp),
+                                        color = trackBg,
+                                        border = BorderStroke(1.dp, BorderDark)
+                                    ) {
+                                        Text(
+                                            text = "HUD",
+                                            color = AccentCyan,
+                                            style = BynoxMonoStyle.copy(
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 1.sp
+                                            ),
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (selectedBottomTab == 0 || selectedBottomTab == 1) {
+                                IconButton(
+                                    onClick = {
+                                        showSearchBar = !showSearchBar
+                                        if (!showSearchBar) searchQuery = ""
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = if (showSearchBar) Icons.Rounded.Close else Icons.Outlined.Search,
+                                        contentDescription = "Search",
+                                        tint = TextMain
+                                    )
+                                }
+                            }
                         }
-                    }
 
-                    if (showSpeedMeter) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            Text(
-                                text = "↓ ${formatBytes(totalDownSpeed)}/s",
-                                color = AccentCyan,
-                                style = BynoxMonoStyle.copy(
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold
+                        if (showSpeedMeter) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            if (isRetro) {
+                                Surface(
+                                    shape = RoundedCornerShape(3.dp),
+                                    color = trackBg,
+                                    border = BorderStroke(1.dp, BorderDark),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                        ) {
+                                            Text(
+                                                text = "DL ↓ ${formatBytes(totalDownSpeed)}/s",
+                                                color = activeBynoxPalette.lime,
+                                                style = BynoxMonoStyle.copy(
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            )
+                                            Text(
+                                                text = "UL ↑ ${formatBytes(totalUpSpeed)}/s",
+                                                color = AccentCyan,
+                                                style = BynoxMonoStyle.copy(
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            )
+                                        }
+                                        val activeCount = downloads.count { it.status == TransferStatus.DOWNLOADING }
+                                        Text(
+                                            text = "ACT:$activeCount",
+                                            color = if (activeCount > 0) activeBynoxPalette.lime else TextMuted,
+                                            style = BynoxMonoStyle.copy(
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        )
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    Text(
+                                        text = "↓ ${formatBytes(totalDownSpeed)}/s",
+                                        color = AccentCyan,
+                                        style = BynoxMonoStyle.copy(
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    )
+                                    Text(
+                                        text = "↑ ${formatBytes(totalUpSpeed)}/s",
+                                        color = AccentLime,
+                                        style = BynoxMonoStyle.copy(
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        if (showSearchBar && selectedBottomTab == 0) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Filter transfers...", color = TextMuted, fontSize = 13.sp) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = btnShape,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = if (isRetro) trackBg else CardDark,
+                                    unfocusedContainerColor = if (isRetro) trackBg else CardDark,
+                                    focusedBorderColor = AccentLavender,
+                                    unfocusedBorderColor = BorderDark
                                 )
                             )
-                            Text(
-                                text = "↑ ${formatBytes(totalUpSpeed)}/s",
-                                color = AccentLime,
-                                style = BynoxMonoStyle.copy(
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
                         }
                     }
-
-                    if (showSearchBar && selectedBottomTab == 0) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("Filter transfers...", color = TextMuted, fontSize = 13.sp) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = CardDark,
-                                unfocusedContainerColor = CardDark,
-                                focusedBorderColor = AccentLavender,
-                                unfocusedBorderColor = BorderDark
-                            )
-                        )
+                    if (isRetro) {
+                        HorizontalDivider(color = BorderDark, thickness = 1.dp)
                     }
                 }
             }
@@ -372,7 +463,7 @@ fun BynoxApp(
                     onClick = { showAddMenuSheet = true },
                     containerColor = AccentLavender,
                     contentColor = OnAccent,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(if (isRetro) 4.dp else 18.dp),
                     modifier = Modifier.size(58.dp)
                 ) {
                     Icon(
@@ -386,80 +477,86 @@ fun BynoxApp(
         bottomBar = {
             if (isSelectionMode) {
                 Surface(color = CardDark, tonalElevation = 0.dp) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clickable {
-                                viewModel.pauseSelected(context, selectedIds)
-                                selectedIds = emptySet()
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (isRetro) HorizontalDivider(color = BorderDark, thickness = 1.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable {
+                                    viewModel.pauseSelected(context, selectedIds)
+                                    selectedIds = emptySet()
+                                }
+                            ) {
+                                Icon(Icons.Rounded.Pause, contentDescription = "Pause", tint = TextMain)
+                                Text("Pause", color = TextMain, fontSize = 11.sp)
                             }
-                        ) {
-                            Icon(Icons.Rounded.Pause, contentDescription = "Pause", tint = TextMain)
-                            Text("Pause", color = TextMain, fontSize = 11.sp)
-                        }
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clickable {
-                                viewModel.resumeSelected(context, selectedIds)
-                                selectedIds = emptySet()
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable {
+                                    viewModel.resumeSelected(context, selectedIds)
+                                    selectedIds = emptySet()
+                                }
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Resume", tint = TextMain)
+                                Text("Resume", color = TextMain, fontSize = 11.sp)
                             }
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Resume", tint = TextMain)
-                            Text("Resume", color = TextMain, fontSize = 11.sp)
-                        }
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clickable { showRemoveSheet = true }
-                        ) {
-                            Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = ErrorCoral)
-                            Text("Delete", color = ErrorCoral, fontSize = 11.sp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable { showRemoveSheet = true }
+                            ) {
+                                Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = ErrorCoral)
+                                Text("Delete", color = ErrorCoral, fontSize = 11.sp)
+                            }
                         }
                     }
                 }
             } else {
-                NavigationBar(containerColor = CardDark, tonalElevation = 0.dp) {
-                    val navItems = listOf(
-                        Triple("Transfers", Icons.Rounded.SwapVert, Icons.Rounded.SwapVert),
-                        Triple("Search", Icons.Outlined.Search, Icons.Rounded.Search),
-                        Triple("Settings", Icons.Outlined.Settings, Icons.Rounded.Settings),
-                        Triple("Browser", Icons.Outlined.Explore, Icons.Rounded.Explore)
-                    )
-                    navItems.forEachIndexed { index, (label, unselectedIcon, selectedIcon) ->
-                        val selected = selectedBottomTab == index
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                selectedBottomTab = index
-                                if (index == 2) showSearchBar = false
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selected) selectedIcon else unselectedIcon,
-                                    contentDescription = label
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = label,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = OnAccentContainer,
-                                selectedTextColor = TextMain,
-                                indicatorColor = AccentLavender.copy(alpha = 0.18f),
-                                unselectedIconColor = TextMuted,
-                                unselectedTextColor = TextMuted
-                            )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (isRetro) HorizontalDivider(color = BorderDark, thickness = 1.dp)
+                    NavigationBar(containerColor = CardDark, tonalElevation = 0.dp) {
+                        val navItems = listOf(
+                            Triple("Transfers", Icons.Rounded.SwapVert, Icons.Rounded.SwapVert),
+                            Triple("Search", Icons.Outlined.Search, Icons.Rounded.Search),
+                            Triple("Settings", Icons.Outlined.Settings, Icons.Rounded.Settings),
+                            Triple("Browser", Icons.Outlined.Explore, Icons.Rounded.Explore)
                         )
+                        navItems.forEachIndexed { index, (label, unselectedIcon, selectedIcon) ->
+                            val selected = selectedBottomTab == index
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    selectedBottomTab = index
+                                    if (index == 2) showSearchBar = false
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) selectedIcon else unselectedIcon,
+                                        contentDescription = label
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = if (isRetro) label.uppercase() else label,
+                                        fontSize = if (isRetro) 10.sp else 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = OnAccentContainer,
+                                    selectedTextColor = TextMain,
+                                    indicatorColor = if (isRetro) trackBg else AccentLavender.copy(alpha = 0.18f),
+                                    unselectedIconColor = TextMuted,
+                                    unselectedTextColor = TextMuted
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -477,7 +574,7 @@ fun BynoxApp(
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
                             .padding(start = 16.dp, end = 28.dp, top = 8.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (isRetro) 8.dp else 10.dp)
                     ) {
                         FilterTab.entries.forEach { tab ->
                             val count = when (tab) {
@@ -521,9 +618,9 @@ fun BynoxApp(
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = cardShape,
                                 color = CardDark,
-                                border = BorderStroke(1.dp, BorderDark),
+                                border = BorderStroke(borderW, BorderDark),
                                 modifier = Modifier.size(56.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -567,7 +664,7 @@ fun BynoxApp(
                                             ).show()
                                         }
                                     },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(compactCorner),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = AccentLavender,
                                         contentColor = OnAccent
@@ -584,8 +681,8 @@ fun BynoxApp(
                                 }
                                 OutlinedButton(
                                     onClick = { torrentPickerLauncher.launch("*/*") },
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, BorderDark),
+                                    shape = RoundedCornerShape(compactCorner),
+                                    border = BorderStroke(borderW, BorderDark),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                                 ) {
                                     Icon(
@@ -1033,32 +1130,39 @@ private fun FilterPill(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val palette = activeBynoxPalette
+    val isRetro = palette.isRetro
+    val pillShape = if (isRetro) RoundedCornerShape(3.dp) else CircleShape
     Surface(
-        shape = CircleShape,
-        color = if (selected) AccentLavender.copy(alpha = 0.16f) else CardDark,
+        shape = pillShape,
+        color = if (isRetro) {
+            if (selected) palette.pill else palette.trackBg
+        } else {
+            if (selected) AccentLavender.copy(alpha = 0.16f) else CardDark
+        },
         border = BorderStroke(
-            width = 1.dp,
+            width = if (isRetro && selected) 1.5.dp else 1.dp,
             color = if (selected) AccentLavender else BorderDark
         ),
         modifier = Modifier
-            .clip(CircleShape)
+            .clip(pillShape)
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = if (isRetro) 12.dp else 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = label,
-                fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                text = if (isRetro) label.uppercase() else label,
+                fontSize = if (isRetro) 11.5.sp else 13.sp,
+                fontWeight = if (selected) FontWeight.Bold else if (isRetro) FontWeight.Medium else FontWeight.Normal,
                 color = if (selected) TextMain else TextMuted
             )
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (selected) AccentLavender.copy(alpha = 0.24f) else PillDark)
+                    .clip(RoundedCornerShape(if (isRetro) 2.dp else 6.dp))
+                    .background(if (selected) AccentLavender.copy(alpha = 0.24f) else if (isRetro) CardDark else PillDark)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
@@ -1096,22 +1200,32 @@ private fun BynoxTransferCard(
     onCardLongClick: () -> Unit,
     onActionClick: () -> Unit
 ) {
+    val palette = activeBynoxPalette
+    val isRetro = palette.isRetro
     val isError = task.status == TransferStatus.ERROR
-    val barColor = when (task.status) {
-        TransferStatus.COMPLETED, TransferStatus.SEEDING -> AccentLime
-        TransferStatus.ERROR -> ErrorCoral
-        TransferStatus.PAUSED -> AccentLavender
-        TransferStatus.DOWNLOADING -> AccentCyan
+    val barColor = if (isRetro) {
+        palette.retroStatusColor(task.status)
+    } else {
+        when (task.status) {
+            TransferStatus.COMPLETED, TransferStatus.SEEDING -> AccentLime
+            TransferStatus.ERROR -> ErrorCoral
+            TransferStatus.PAUSED -> AccentLavender
+            TransferStatus.DOWNLOADING -> AccentCyan
+        }
     }
     val badge = diagnosticBadge(task)
+    val cardShape = palette.cardShape
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = if (isChecked) AccentLavender.copy(alpha = 0.12f) else CardDark,
-        border = BorderStroke(1.dp, if (isChecked) AccentLavender else if (isError) ErrorCoral.copy(alpha = 0.45f) else BorderDark),
+        shape = cardShape,
+        color = if (isChecked) AccentLavender.copy(alpha = 0.14f) else CardDark,
+        border = BorderStroke(
+            width = palette.borderWidth,
+            color = if (isChecked) AccentLavender else if (isError) ErrorCoral.copy(alpha = 0.6f) else BorderDark
+        ),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(cardShape)
             .combinedClickable(
                 onClick = onCardClick,
                 onLongClick = onCardLongClick
@@ -1133,14 +1247,17 @@ private fun BynoxTransferCard(
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(PillDark),
+                            .clip(RoundedCornerShape(if (isRetro) 3.dp else 10.dp))
+                            .background(if (isRetro) palette.trackBg else PillDark)
+                            .then(
+                                if (isRetro) Modifier.padding(1.dp) else Modifier
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (task.isTorrent) Icons.Rounded.Hub else Icons.Rounded.Album,
                             contentDescription = null,
-                            tint = if (task.isTorrent) OnAccentContainer else TextMuted,
+                            tint = if (isRetro) barColor else if (task.isTorrent) OnAccentContainer else TextMuted,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1171,21 +1288,31 @@ private fun BynoxTransferCard(
                     Icon(
                         imageVector = actionIcon,
                         contentDescription = "Action",
-                        tint = if (task.status == TransferStatus.COMPLETED) AccentLime else if (isError) ErrorCoral else TextMain,
+                        tint = if (isRetro) barColor else if (task.status == TransferStatus.COMPLETED) AccentLime else if (isError) ErrorCoral else TextMain,
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { task.progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(CircleShape),
-                color = barColor,
-                trackColor = PillDark
-            )
+            if (isRetro) {
+                RetroSegmentedProgressBar(
+                    progress = task.progress,
+                    status = task.status,
+                    segmentCount = 24,
+                    barHeight = 12.dp,
+                    segmentGap = 2.dp
+                )
+            } else {
+                LinearProgressIndicator(
+                    progress = { task.progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(CircleShape),
+                    color = barColor,
+                    trackColor = PillDark
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1199,12 +1326,12 @@ private fun BynoxTransferCard(
                 ) {
                     if (badge != null) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(if (isRetro) 2.dp else 6.dp),
                             color = badge.second.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, badge.second.copy(alpha = 0.4f))
+                            border = BorderStroke(1.dp, badge.second.copy(alpha = 0.5f))
                         ) {
                             Text(
-                                text = badge.first,
+                                text = if (isRetro) badge.first.uppercase() else badge.first,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = badge.second,
@@ -1225,6 +1352,8 @@ private fun BynoxTransferCard(
                 Text(
                     text = if (task.status == TransferStatus.DOWNLOADING && task.speedBytesPerSec > 0L) {
                         "${(task.progress * 100).toInt()}% • ${formatBytes(task.speedBytesPerSec)}/s"
+                    } else if (isRetro) {
+                        "${(task.progress * 100).toInt()}% • ${task.totalSizeText}"
                     } else {
                         task.totalSizeText
                     },
@@ -1232,7 +1361,7 @@ private fun BynoxTransferCard(
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = OnAccentContainer
+                    color = if (isRetro) barColor else OnAccentContainer
                 )
             }
         }
@@ -1249,6 +1378,9 @@ private fun TransferDetailScreen(
     onChangeLink: (String) -> Unit,
     onChangeSpeedLimit: (Long) -> Unit
 ) {
+    val palette = activeBynoxPalette
+    val isRetro = palette.isRetro
+    val statusColor = palette.retroStatusColor(task.status)
     var showChangeLinkDialog by remember { mutableStateOf(false) }
     var editedLink by remember(task.url) { mutableStateOf(task.url) }
     var showSpeedLimitDialog by remember { mutableStateOf(false) }
@@ -1274,7 +1406,7 @@ private fun TransferDetailScreen(
                 Icon(
                     imageVector = if (task.status == TransferStatus.DOWNLOADING) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = "Toggle",
-                    tint = TextMain
+                    tint = if (isRetro) statusColor else TextMain
                 )
             }
         }
@@ -1288,9 +1420,9 @@ private fun TransferDetailScreen(
 
         if (badge != null && task.errorHint.isNotBlank()) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = palette.cardShape,
                 color = badge.second.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, badge.second.copy(alpha = 0.45f)),
+                border = BorderStroke(palette.borderWidth, badge.second.copy(alpha = 0.55f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1302,7 +1434,7 @@ private fun TransferDetailScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = badge.first,
+                            text = if (isRetro) badge.first.uppercase() else badge.first,
                             color = badge.second,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
@@ -1327,9 +1459,9 @@ private fun TransferDetailScreen(
         }
 
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = palette.cardShape,
             color = CardDark,
-            border = BorderStroke(1.dp, BorderDark),
+            border = BorderStroke(palette.borderWidth, if (isRetro && task.status == TransferStatus.ERROR) ErrorCoral.copy(alpha = 0.65f) else BorderDark),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1339,39 +1471,49 @@ private fun TransferDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = PillDark,
-                        border = BorderStroke(1.dp, BorderDark)
+                        shape = RoundedCornerShape(if (isRetro) 3.dp else 8.dp),
+                        color = if (isRetro) statusColor.copy(alpha = 0.16f) else PillDark,
+                        border = BorderStroke(1.dp, if (isRetro) statusColor.copy(alpha = 0.6f) else BorderDark)
                     ) {
                         Text(
-                            text = task.status.name.lowercase().replaceFirstChar { it.uppercase() },
-                            color = TextMain,
-                            fontSize = 12.sp,
+                            text = if (isRetro) task.status.name else task.status.name.lowercase().replaceFirstChar { it.uppercase() },
+                            color = if (isRetro) statusColor else TextMain,
+                            style = BynoxMonoStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                     Text(
                         text = "${(task.progress * 100).toInt()}%",
-                        color = TextMain,
+                        color = if (isRetro) statusColor else TextMain,
                         style = BynoxMonoStyle.copy(
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
                         )
                     )
                 }
-                LinearProgressIndicator(
-                    progress = { task.progress },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                    color = AccentLavender,
-                    trackColor = PillDark
-                )
+                if (isRetro) {
+                    RetroSegmentedProgressBar(
+                        progress = task.progress,
+                        status = task.status,
+                        segmentCount = 32,
+                        barHeight = 16.dp,
+                        segmentGap = 2.dp
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        progress = { task.progress },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                        color = AccentLavender,
+                        trackColor = PillDark
+                    )
+                }
             }
         }
 
         Button(
             onClick = onTogglePlayPause,
             modifier = Modifier.fillMaxWidth().height(50.dp),
-            shape = RoundedCornerShape(14.dp),
+            shape = palette.buttonShape,
             colors = ButtonDefaults.buttonColors(containerColor = AccentLavender, contentColor = OnAccent)
         ) {
             Icon(
@@ -1381,9 +1523,9 @@ private fun TransferDetailScreen(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = when (task.status) {
-                    TransferStatus.DOWNLOADING -> "Pause"
-                    TransferStatus.ERROR -> "Retry"
-                    else -> "Resume"
+                    TransferStatus.DOWNLOADING -> if (isRetro) "PAUSE" else "Pause"
+                    TransferStatus.ERROR -> if (isRetro) "RETRY" else "Retry"
+                    else -> if (isRetro) "RESUME" else "Resume"
                 },
                 fontWeight = FontWeight.Bold
             )
@@ -1392,19 +1534,19 @@ private fun TransferDetailScreen(
         OutlinedButton(
             onClick = onOpenFolder,
             modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, BorderDark)
+            shape = palette.buttonShape,
+            border = BorderStroke(palette.borderWidth, BorderDark)
         ) {
             Icon(Icons.Outlined.Folder, contentDescription = null, tint = TextMain)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Open folder", color = TextMain, fontWeight = FontWeight.SemiBold)
+            Text(if (isRetro) "OPEN FOLDER" else "Open folder", color = TextMain, fontWeight = FontWeight.SemiBold)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             StatTile(
                 label = "Speed",
                 value = if (task.speedBytesPerSec > 0L) "${formatBytes(task.speedBytesPerSec)}/s" else "—",
-                valueColor = AccentCyan,
+                valueColor = if (isRetro) palette.lime else AccentCyan,
                 modifier = Modifier.weight(1f)
             )
             StatTile(
@@ -1431,14 +1573,14 @@ private fun TransferDetailScreen(
         }
 
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = palette.cardShape,
             color = CardDark,
-            border = BorderStroke(1.dp, BorderDark),
+            border = BorderStroke(palette.borderWidth, BorderDark),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(modifier = Modifier.padding(14.dp).fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Downloading for", color = TextMuted, fontSize = 12.sp)
+                    Text(if (isRetro) "ELAPSED" else "Downloading for", color = TextMuted, fontSize = if (isRetro) 10.5.sp else 12.sp)
                     Text(
                         "${task.elapsedSeconds} s",
                         color = TextMain,
@@ -1446,7 +1588,7 @@ private fun TransferDetailScreen(
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Avg download", color = TextMuted, fontSize = 12.sp)
+                    Text(if (isRetro) "AVG SPEED" else "Avg download", color = TextMuted, fontSize = if (isRetro) 10.5.sp else 12.sp)
                     Text(
                         text = if (task.avgSpeedBytesPerSec > 0L) "${formatBytes(task.avgSpeedBytesPerSec)}/s" else "—",
                         color = TextMain,
@@ -1475,6 +1617,7 @@ private fun TransferDetailScreen(
         AlertDialog(
             onDismissRequest = { showChangeLinkDialog = false },
             containerColor = CardDark,
+            shape = palette.cardShape,
             title = { Text("Update Link", color = TextMain) },
             text = {
                 OutlinedTextField(
@@ -1507,6 +1650,7 @@ private fun TransferDetailScreen(
         AlertDialog(
             onDismissRequest = { showSpeedLimitDialog = false },
             containerColor = CardDark,
+            shape = palette.cardShape,
             title = { Text("Speed Limit", color = TextMain) },
             text = {
                 Column {
@@ -1537,14 +1681,16 @@ private fun StatTile(
     valueColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val palette = activeBynoxPalette
+    val isRetro = palette.isRetro
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = palette.cardShape,
         color = CardDark,
-        border = BorderStroke(1.dp, BorderDark),
+        border = BorderStroke(palette.borderWidth, BorderDark),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(text = label, color = TextMuted, fontSize = 12.sp)
+            Text(text = if (isRetro) label.uppercase() else label, color = TextMuted, fontSize = if (isRetro) 10.5.sp else 12.sp)
             Text(
                 text = value,
                 color = valueColor,
@@ -1561,10 +1707,12 @@ private fun InfoRowCard(
     trailingActionText: String? = null,
     onClick: (() -> Unit)? = null
 ) {
+    val palette = activeBynoxPalette
+    val isRetro = palette.isRetro
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = palette.cardShape,
         color = CardDark,
-        border = BorderStroke(1.dp, BorderDark),
+        border = BorderStroke(palette.borderWidth, BorderDark),
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
@@ -1574,7 +1722,7 @@ private fun InfoRowCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, color = TextMuted, fontSize = 12.sp)
+                Text(text = if (isRetro) title.uppercase() else title, color = TextMuted, fontSize = if (isRetro) 10.5.sp else 12.sp)
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = value,

@@ -2,6 +2,12 @@
 
 All notable changes to Bynox are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Retro Mode (Optional HUD Theme):** Added a `Retro Mode` toggle in **Settings → Appearance** (default OFF), persisted in `SharedPreferences` and included in JSON backup export/import (backward-compatible with existing backups). Switches the app shell, cards, filter pills, buttons, navigation bar, and top speed meter to a cohesive recessed dark navy/slate HUD (plus light-slate HUD variant) with crisp framing borders and `JetBrains Mono` (`tnum`) readouts while keeping the default OLED + Cyan/Rose theme untouched.
+- **Stateful Segmented Progress Bar (`RetroSegmentedProgressBar`):** Added discrete chunk/block progress bars with clean gaps on transfer cards (24 segments) and `TransferDetailScreen` (32 segments) when Retro Mode is active, color-coded by transfer state: Lime-Green (`DOWNLOADING`), Orange/Amber (`PAUSED`), Red (`ERROR`), and calm Cyan (`COMPLETED` / `SEEDING`).
+
 ## [0.3.1] — 2026-12-31
 
 ### Added
