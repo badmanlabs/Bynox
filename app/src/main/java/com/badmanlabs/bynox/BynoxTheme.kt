@@ -329,11 +329,12 @@ fun RetroSegmentedProgressBar(
             .border(borderWidth, capsuleBorderColor, capsuleShape)
             .padding(borderWidth + 2.dp)
     ) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
         val count = segmentCount.coerceAtLeast(6)
         val gapPx = segmentGap.toPx()
         val totalGap = gapPx * (count - 1)
         val segWidth = ((size.width - totalGap) / count).coerceAtLeast(2f)
-        val segHeight = size.height
+        val segHeight = size.height.coerceAtLeast(1f)
         val filledCount = when {
             clamped >= 0.999f -> count
             clamped <= 0f -> 0

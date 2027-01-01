@@ -2,6 +2,14 @@
 
 All notable changes to Bynox are documented in this file.
 
+## [0.3.6] — 2027-01-01
+
+### Fixed
+- **Release APK Crash Fix:** Disabled AGP 9.x partial R8/resource optimization (`optimization.enable = false`) in `app/build.gradle.kts` so signed release builds ship full, unobfuscated bytecode and resources matching working `v0.3.2` debug builds while keeping RSA-2048 v1/v2/v3 release signing.
+- **Startup & Runtime Safety Guards:** Wrapped `installSplashScreen()`, `window.setBackgroundDrawableResource()`, `applyWebViewDarkMode()`, and `BynoxNative.isLoaded` (`Throwable`) in safe fallbacks, and guarded `RetroSegmentedProgressBar` `Canvas` against zero/negative dimensions.
+- **Local Crash Logger:** Added a lightweight one-time uncaught exception handler writing stack traces to app-private `filesDir/last_crash.txt`, with a conditional **Share last crash log** / **Clear log** option in **Settings → About** (shown only if a crash occurred).
+- **Upgrade Metadata:** Bumped `versionCode` to `2` and `versionName` to `0.3.6`.
+
 ## [0.3.5] — 2027-01-01
 
 ### Fixed

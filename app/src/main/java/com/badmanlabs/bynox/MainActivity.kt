@@ -65,10 +65,28 @@ enum class FilterTab(val label: String) {
 }
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        @Volatile
+        private var crashHandlerInstalled = false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        if (!crashHandlerInstalled) {
+            crashHandlerInstalled = true
+            val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+                runCatching {
+                    val trace = android.util.Log.getStackTraceString(throwable)
+                    java.io.File(applicationContext.filesDir, "last_crash.txt").writeText(
+                        "Bynox v0.3.6\n${java.util.Date()}\n$trace"
+                    )
+                }
+                prevHandler?.uncaughtException(thread, throwable)
+            }
+        }
+        runCatching { installSplashScreen() }.onFailure { setTheme(R.style.Theme_Bynox) }
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawableResource(R.color.bynox_oled_bg)
+        runCatching { window.setBackgroundDrawableResource(R.color.bynox_oled_bg) }
         BynoxSettingsStore.init(this)
         val sharedUrl = extractIncomingUrl(intent)
         setContent {

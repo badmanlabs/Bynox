@@ -11,7 +11,7 @@ object BynoxNative {
             System.loadLibrary("bynox_core")
             System.loadLibrary("bynox_jni")
             true
-        } catch (_: UnsatisfiedLinkError) {
+        } catch (_: Throwable) {
             false
         }
     }

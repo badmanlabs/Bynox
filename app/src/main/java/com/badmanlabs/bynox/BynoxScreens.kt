@@ -643,12 +643,38 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Bynox v0.3.5", color = ScreenText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Bynox v0.3.6", color = ScreenText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Text(
                     "GPL-3.0-or-later • Open-source download manager for Android. No ads, no analytics, no accounts.",
                     color = ScreenMuted,
                     fontSize = 12.sp
                 )
+                val crashFile = remember { java.io.File(context.filesDir, "last_crash.txt") }
+                var hasCrashLog by remember { mutableStateOf(crashFile.exists() && crashFile.length() > 0L) }
+                if (hasCrashLog) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TextButton(onClick = {
+                            val text = runCatching { crashFile.readText() }.getOrDefault("")
+                            if (text.isNotBlank()) {
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Bynox crash log (v0.3.6)")
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                }
+                                runCatching { context.startActivity(Intent.createChooser(share, "Share last crash log")) }
+                            }
+                        }) {
+                            Text("Share last crash log", color = ScreenCyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(onClick = {
+                            runCatching { crashFile.delete() }
+                            hasCrashLog = false
+                        }) {
+                            Text("Clear log", color = ScreenMuted, fontSize = 12.sp)
+                        }
+                    }
+                }
             }
         }
     }
@@ -1056,11 +1082,13 @@ fun AdblockBrowserScreen(
 }
 
 private fun applyWebViewDarkMode(webView: WebView, isDark: Boolean) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        webView.settings.isAlgorithmicDarkeningAllowed = isDark
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        @Suppress("DEPRECATION")
-        webView.settings.forceDark = if (isDark) WebSettings.FORCE_DARK_ON else WebSettings.FORCE_DARK_OFF
+    runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            webView.settings.isAlgorithmicDarkeningAllowed = isDark
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            @Suppress("DEPRECATION")
+            webView.settings.forceDark = if (isDark) WebSettings.FORCE_DARK_ON else WebSettings.FORCE_DARK_OFF
+        }
     }
 }
 

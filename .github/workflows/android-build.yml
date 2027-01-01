@@ -128,11 +128,11 @@ jobs:
           SHA256=$(sha256sum "$OUT_APK" | awk '{print $1}')
           {
             echo "### Highlights"
-            echo "- **Compact Dark-Mode Browser:** Collapsed top chrome into a slim single-row URL pill + merged icon-chip sub-row (\`Blocked\`, \`GPC\`, \`Grab page\`), removed duplicate header on Browser tab, added loading progress bar, and enabled WebView dark-mode styling"
-            echo "- **Chunky Glossy Retro Progress Bar:** Rebuilt \`RetroSegmentedProgressBar\` with thick crisp white (\`#FFFFFF\`) rounded capsule border, recessed dark-navy track, and tall glossy vertical blocks (Lime-Green downloading, Amber-Orange paused, Red failed, Cyan completed)"
-            echo "- **Filter & HUD Polish:** Tightened Retro card padding and prevented \`PAUSED 0\` from clipping on narrow viewports"
-            echo "- **Notification Progress & Controls:** Determinate \`setProgress(100, percent, false)\` foreground bar with speed, ETA, byte ratio, and **Pause / Resume / Cancel** actions"
-            echo "- **Release Packaging:** Honest release APK naming (\`${APK_VARIANT}\`) — supports real keystore signing via repo secrets (\`BYNOX_KEYSTORE_BASE64\`, \`BYNOX_KEYSTORE_PASSWORD\`, \`BYNOX_KEY_ALIAS\`, \`BYNOX_KEY_PASSWORD\`)"
+            echo "- **Release Crash Fix:** Disabled partial R8/resource shrinking (\`optimization.enable = false\`) so the signed release APK ships full unobfuscated bytecode & resources (matching \`v0.3.2\` stability) with real RSA-2048 v1/v2/v3 signing"
+            echo "- **Startup & Runtime Guards:** Added safe fallbacks for \`installSplashScreen()\`, window background, WebView dark mode, \`RetroSegmentedProgressBar\` \`Canvas\` bounds, and \`BynoxNative\` library loading"
+            echo "- **Local Crash Diagnostics:** Added local \`last_crash.txt\` capture with conditional **Share last crash log** / **Clear log** controls in **Settings → About**"
+            echo "- **Version Metadata:** Bumped \`versionCode = 2\` and \`versionName = 0.3.6\`"
+            echo "- **Includes all v0.3.3–v0.3.5 improvements:** Compact dark-mode Browser, chunky glossy \`RetroSegmentedProgressBar\`, non-clipping \`PAUSED 0\` filter pill, and determinate notification progress with **Pause / Resume / Cancel**"
             echo ""
             if [ "$IS_SIGNED" != "true" ]; then
               echo "> **Note:** This build is **unsigned** (\`unsigned-alpha\`) because no release signing keystore is configured in repository secrets yet. Sign locally before installing on Android, or configure the signing secrets above for signed releases."
