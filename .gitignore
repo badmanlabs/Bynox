@@ -13,3 +13,7 @@ local.properties
 rust/target/
 app/src/main/jniLibs/
 rust/desktop-native/target/
+
+# Android signing keystores
+*.jks
+*.keystore

@@ -2,6 +2,12 @@
 
 All notable changes to Bynox are documented in this file.
 
+## [0.3.4] — 2027-01-01
+
+### Changed
+- **Signed Release Build:** Enabled RSA-2048 release keystore signing via encrypted GitHub Actions secrets (`BYNOX_KEYSTORE_BASE64`, `BYNOX_KEYSTORE_PASSWORD`, `BYNOX_KEY_ALIAS`, `BYNOX_KEY_PASSWORD`) so published APKs (`Bynox-v0.3.4-release-signed.apk`) install directly on Android devices.
+- Added `*.jks` and `*.keystore` to `.gitignore`.
+
 ## [0.3.3] — 2027-01-01
 
 ### Fixed
