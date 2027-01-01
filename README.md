@@ -24,6 +24,7 @@ An open-source download manager for **Android**, **Windows**, **Linux**, and **m
 - **Background Service (`DownloadService.kt`):** Foreground `dataSync` service with HTTP `Range` pause/resume, live speed-limit throttling, pre-start network/Wi-Fi/charging/storage guards, HTTP/Scoped Storage error diagnostics, and app-private partial files
 - **Search & RSS Feeds, Settings & Backup, Ad-blocking Browser:** Multi-source search launcher, RSS watch rules, Boost Mode, OLED/Dim/Light themes + 6 contrast-checked accent colors (Cyan & Rose recommended), toggleable **Retro Mode** HUD with stateful segmented progress bars (`RetroSegmentedProgressBar`), **Export & Import Backup (JSON)** with schema validation on `Dispatchers.IO`, Global Privacy Control (`GPC`), and WebView ad/tracker blocker with `.m3u8`/`.mpd`/`.mp4` stream grabber
 - **Rust JNI Bridge:** `BynoxNative.kt` + `app/src/main/cpp/bynox_jni.c` (`libbynox_core.so` + `libbynox_jni.so` for `arm64-v8a`, `armeabi-v7a`, `x86_64`)
+- **Android CI Releases:** [`.github/workflows/android-build.yml`](.github/workflows/android-build.yml) builds `assembleRelease` on `v*` tags — publishing `Bynox-<tag>-release-signed.apk` when `BYNOX_KEYSTORE_BASE64`, `BYNOX_KEYSTORE_PASSWORD`, `BYNOX_KEY_ALIAS`, and `BYNOX_KEY_PASSWORD` secrets are configured, or honestly labeled `Bynox-<tag>-unsigned-alpha.apk` otherwise (no debug mislabeling or fake signatures)
 
 ### Rust Core Engine (`rust/bynox-core` + `rust/bynox-cli`)
 - Multi-segment HTTP Range downloader, `.bynox.part` sidecar, token-bucket limiter, link relink

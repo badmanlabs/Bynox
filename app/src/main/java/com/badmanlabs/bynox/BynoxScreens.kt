@@ -3,9 +3,11 @@ package com.badmanlabs.bynox
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -14,12 +16,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -28,9 +35,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -687,10 +698,13 @@ fun AdblockBrowserScreen(
 ) {
     val context = LocalContext.current
     val prefs by BynoxSettingsStore.prefs.collectAsState()
+    val palette = activeBynoxPalette
+    val isRetro = palette.isRetro
     var addressInput by remember(initialUrl) { mutableStateOf(initialUrl) }
     var currentUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
     var lastRequestedUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
     var blockedCount by remember { mutableIntStateOf(0) }
+    var loadProgress by remember { mutableIntStateOf(100) }
     var detectedMediaUrl by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
@@ -703,97 +717,254 @@ fun AdblockBrowserScreen(
         }
     }
 
+    val navigateToInput: () -> Unit = {
+        val raw = addressInput.trim()
+        if (raw.isNotBlank()) {
+            val target = when {
+                raw.startsWith("http://", true) || raw.startsWith("https://", true) -> raw
+                raw.contains(".") && !raw.contains(" ") -> "https://$raw"
+                else -> "https://duckduckgo.com/?q=" + URLEncoder.encode(raw, "UTF-8")
+            }
+            currentUrl = target
+            addressInput = target
+            val headers = if (prefs.sendGpcHeader) mapOf("Sec-GPC" to "1") else emptyMap()
+            webViewRef?.loadUrl(target, headers)
+        }
+    }
+
     val pageHost = remember(currentUrl) {
         runCatching { Uri.parse(currentUrl).host?.lowercase()?.removePrefix("www.") }.getOrNull().orEmpty()
     }
     val siteBlockedEnabled = pageHost.isNotBlank() && pageHost !in prefs.allowlistedHosts
+    val pillShape = RoundedCornerShape(if (isRetro) 4.dp else 20.dp)
+    val chipShape = RoundedCornerShape(if (isRetro) 3.dp else 10.dp)
 
     Box(modifier = Modifier.fillMaxSize().background(ScreenBg)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Address bar + per-site shield toggle
-            Row(
+            // Slim single-row browser chrome: Back • URL pill • Shield • Reload
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(ScreenCard)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
-                    value = addressInput,
-                    onValueChange = { addressInput = it },
-                    singleLine = true,
-                    placeholder = { Text("Enter URL or search...", color = ScreenMuted, fontSize = 12.sp) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                IconButton(onClick = {
-                    val raw = addressInput.trim()
-                    val target = when {
-                        raw.startsWith("http://", true) || raw.startsWith("https://", true) -> raw
-                        raw.contains(".") && !raw.contains(" ") -> "https://$raw"
-                        else -> "https://duckduckgo.com/?q=" + URLEncoder.encode(raw, "UTF-8")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            val wv = webViewRef
+                            if (wv != null && wv.canGoBack()) wv.goBack() else onExitBrowser()
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = ScreenText,
+                            modifier = Modifier.size(19.dp)
+                        )
                     }
-                    currentUrl = target
-                    addressInput = target
-                    webViewRef?.loadUrl(target)
-                }) {
-                    Icon(Icons.Rounded.ArrowForward, contentDescription = "Go", tint = ScreenAccent)
-                }
-                IconButton(onClick = {
-                    if (pageHost.isNotBlank()) {
-                        BynoxSettingsStore.update(context) { cur ->
-                            val updated = if (pageHost in cur.allowlistedHosts) {
-                                cur.allowlistedHosts - pageHost
-                            } else {
-                                cur.allowlistedHosts + pageHost
-                            }
-                            cur.copy(allowlistedHosts = updated)
-                        }
-                        val msg = if (siteBlockedEnabled) "Ads allowed on $pageHost" else "Adblock enabled on $pageHost"
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                        webViewRef?.reload()
-                    }
-                }) {
-                    Icon(
-                        imageVector = if (prefs.adblockEnabled && siteBlockedEnabled) Icons.Rounded.Shield else Icons.Outlined.Shield,
-                        contentDescription = "Toggle adblock for site",
-                        tint = if (prefs.adblockEnabled && siteBlockedEnabled) ScreenLime else ScreenMuted
-                    )
-                }
-            }
 
-            // Status strip
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Blocked: $blockedCount • GPC: ${if (prefs.sendGpcHeader) "ON" else "OFF"}",
-                    color = ScreenMuted,
-                    style = BynoxMonoStyle.copy(fontSize = 11.sp),
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    "Grab page",
-                    color = ScreenCyan,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { onGrabLink(currentUrl) }
-                )
+                    // Compact URL pill
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clip(pillShape)
+                            .background(if (isRetro) palette.trackBg else ScreenBg)
+                            .border(1.dp, ScreenBorder, pillShape)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (currentUrl.startsWith("https://", true)) Icons.Outlined.Lock else Icons.Outlined.Public,
+                            contentDescription = null,
+                            tint = if (currentUrl.startsWith("https://", true)) ScreenLime else ScreenMuted,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (addressInput.isEmpty()) {
+                                Text("Search or URL...", color = ScreenMuted, fontSize = 12.5.sp, maxLines = 1)
+                            }
+                            BasicTextField(
+                                value = addressInput,
+                                onValueChange = { addressInput = it },
+                                singleLine = true,
+                                textStyle = (if (isRetro) BynoxMonoStyle else LocalTextStyle.current).copy(
+                                    color = ScreenText,
+                                    fontSize = 12.5.sp
+                                ),
+                                cursorBrush = SolidColor(ScreenAccent),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                                keyboardActions = KeyboardActions(onGo = { navigateToInput() }),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (addressInput.isNotEmpty()) {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowForward,
+                                contentDescription = "Go",
+                                tint = ScreenAccent,
+                                modifier = Modifier
+                                    .size(17.dp)
+                                    .clickable { navigateToInput() }
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = {
+                            if (pageHost.isNotBlank()) {
+                                BynoxSettingsStore.update(context) { cur ->
+                                    val updated = if (pageHost in cur.allowlistedHosts) {
+                                        cur.allowlistedHosts - pageHost
+                                    } else {
+                                        cur.allowlistedHosts + pageHost
+                                    }
+                                    cur.copy(allowlistedHosts = updated)
+                                }
+                                val msg = if (siteBlockedEnabled) "Ads allowed on $pageHost" else "Adblock enabled on $pageHost"
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                webViewRef?.reload()
+                            }
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (prefs.adblockEnabled && siteBlockedEnabled) Icons.Rounded.Shield else Icons.Outlined.Shield,
+                            contentDescription = "Toggle adblock for site",
+                            tint = if (prefs.adblockEnabled && siteBlockedEnabled) ScreenLime else ScreenMuted,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { webViewRef?.reload() },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = "Reload",
+                            tint = ScreenMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Sleek merged chip sub-row (no overlap or clipping)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 10.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = chipShape,
+                        color = if (isRetro) palette.trackBg else ScreenBg,
+                        border = BorderStroke(1.dp, ScreenBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Block,
+                                contentDescription = null,
+                                tint = if (blockedCount > 0) ScreenLime else ScreenMuted,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = "$blockedCount",
+                                color = if (blockedCount > 0) ScreenText else ScreenMuted,
+                                style = BynoxMonoStyle.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = chipShape,
+                        color = if (isRetro) palette.trackBg else ScreenBg,
+                        border = BorderStroke(1.dp, if (prefs.sendGpcHeader) ScreenCyan.copy(alpha = 0.45f) else ScreenBorder)
+                    ) {
+                        Text(
+                            text = if (prefs.sendGpcHeader) "GPC ON" else "GPC OFF",
+                            color = if (prefs.sendGpcHeader) ScreenCyan else ScreenMuted,
+                            style = BynoxMonoStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    Surface(
+                        shape = chipShape,
+                        color = ScreenCyan.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, ScreenCyan.copy(alpha = 0.5f)),
+                        modifier = Modifier.clickable { onGrabLink(currentUrl) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Download,
+                                contentDescription = null,
+                                tint = ScreenCyan,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = "Grab page",
+                                color = ScreenCyan,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                if (loadProgress in 1..99) {
+                    LinearProgressIndicator(
+                        progress = { loadProgress / 100f },
+                        modifier = Modifier.fillMaxWidth().height(2.dp),
+                        color = if (isRetro) palette.lime else ScreenCyan,
+                        trackColor = Color.Transparent
+                    )
+                } else {
+                    HorizontalDivider(color = ScreenBorder, thickness = 1.dp)
+                }
             }
 
             AndroidView(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .background(ScreenBg)
+                    .clip(RoundedCornerShape(0.dp)),
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        setBackgroundColor(palette.bg.toArgb())
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.setSupportMultipleWindows(!prefs.blockPopups)
                         settings.javaScriptCanOpenWindowsAutomatically = !prefs.blockPopups
-                        webChromeClient = WebChromeClient()
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        applyWebViewDarkMode(this, palette.isDark)
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                loadProgress = newProgress
+                            }
+                        }
                         webViewClient = object : WebViewClient() {
                             override fun shouldInterceptRequest(
                                 view: WebView?,
@@ -818,6 +989,15 @@ fun AdblockBrowserScreen(
                                 if (!url.isNullOrBlank()) {
                                     currentUrl = url
                                     addressInput = url
+                                }
+                                view?.let { wv ->
+                                    if (activeBynoxPalette.isDark) {
+                                        val bgHex = String.format("#%06X", 0xFFFFFF and activeBynoxPalette.bg.toArgb())
+                                        wv.evaluateJavascript(
+                                            "(function(){try{var m=document.querySelector('meta[name=\"color-scheme\"]');if(!m){m=document.createElement('meta');m.name='color-scheme';m.content='dark light';document.head.appendChild(m);}var bg=window.getComputedStyle(document.body).backgroundColor;if(!bg||bg==='rgba(0, 0, 0, 0)'||bg==='transparent'){document.documentElement.style.backgroundColor='$bgHex';document.body.style.backgroundColor='$bgHex';}}catch(e){}})();",
+                                            null
+                                        )
+                                    }
                                 }
                             }
 
@@ -844,6 +1024,8 @@ fun AdblockBrowserScreen(
                     }
                 },
                 update = { webView ->
+                    webView.setBackgroundColor(palette.bg.toArgb())
+                    applyWebViewDarkMode(webView, palette.isDark)
                     if (initialUrl != lastRequestedUrl && initialUrl.startsWith("http", ignoreCase = true)) {
                         lastRequestedUrl = initialUrl
                         val headers = if (prefs.sendGpcHeader) mapOf("Sec-GPC" to "1") else emptyMap()
@@ -862,6 +1044,7 @@ fun AdblockBrowserScreen(
                 },
                 containerColor = ScreenCyan,
                 contentColor = ScreenOnAccent,
+                shape = if (isRetro) RoundedCornerShape(4.dp) else CircleShape,
                 icon = { Icon(Icons.Rounded.Download, contentDescription = null) },
                 text = { Text("Save detected media", fontWeight = FontWeight.Bold) },
                 modifier = Modifier
@@ -869,6 +1052,15 @@ fun AdblockBrowserScreen(
                     .padding(bottom = 16.dp)
             )
         }
+    }
+}
+
+private fun applyWebViewDarkMode(webView: WebView, isDark: Boolean) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        webView.settings.isAlgorithmicDarkeningAllowed = isDark
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        @Suppress("DEPRECATION")
+        webView.settings.forceDark = if (isDark) WebSettings.FORCE_DARK_ON else WebSettings.FORCE_DARK_OFF
     }
 }
 

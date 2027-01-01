@@ -268,70 +268,127 @@ fun BynoxPalette.retroStatusColor(status: TransferStatus): Color = when (status)
 }
 
 /**
- * Discrete block/chunk progress bar for Retro Mode HUD.
- * Binds segment colors directly to transfer state:
- * - DOWNLOADING: Lime-Green
- * - PAUSED: Orange/Amber
- * - ERROR: Red
- * - COMPLETED / SEEDING: Calm Cyan
+ * Chunky glossy segmented block progress bar for Retro Mode HUD:
+ * - Thick crisp white (#FFFFFF) rounded capsule border around a recessed dark-navy track
+ * - Tall vertical blocks with equal gaps and a bright top glossy highlight band
+ * - State colors:
+ *   - DOWNLOADING: lime-green gloss
+ *   - PAUSED: amber-orange gloss
+ *   - ERROR: red gloss
+ *   - COMPLETED / SEEDING: crisp cyan/emerald gloss
  */
 @Composable
 fun RetroSegmentedProgressBar(
     progress: Float,
     status: TransferStatus,
     modifier: Modifier = Modifier,
-    segmentCount: Int = 24,
-    barHeight: Dp = 12.dp,
-    segmentGap: Dp = 2.dp
+    segmentCount: Int = 16,
+    barHeight: Dp = 30.dp,
+    segmentGap: Dp = 3.5.dp,
+    borderWidth: Dp = 3.dp
 ) {
     val palette = LocalBynoxPalette.current
-    val activeColor = palette.retroStatusColor(status)
     val clamped = progress.coerceIn(0f, 1f)
-    val frameColor = if (status == TransferStatus.ERROR) palette.error.copy(alpha = 0.78f) else palette.border
-    val emptySegmentColor = if (palette.isDark) {
-        if (status == TransferStatus.ERROR) palette.error.copy(alpha = 0.14f) else palette.border.copy(alpha = 0.28f)
-    } else {
-        if (status == TransferStatus.ERROR) palette.error.copy(alpha = 0.18f) else palette.border.copy(alpha = 0.34f)
+
+    // Top highlight, vivid mid body, rich deep bottom shade
+    val (glossTop, bodyMid, bodyBottom) = when (status) {
+        TransferStatus.DOWNLOADING -> Triple(
+            Color(0xFFE9FFA6),
+            Color(0xFF7BE818),
+            Color(0xFF3E9E0B)
+        )
+        TransferStatus.PAUSED -> Triple(
+            Color(0xFFFFE4A3),
+            Color(0xFFF59E0B),
+            Color(0xFFBE5A04)
+        )
+        TransferStatus.ERROR -> Triple(
+            Color(0xFFFFB5B5),
+            Color(0xFFEF4444),
+            Color(0xFFA31616)
+        )
+        TransferStatus.COMPLETED, TransferStatus.SEEDING -> Triple(
+            Color(0xFFC2FAFF),
+            Color(0xFF1CC8E2),
+            Color(0xFF0A859C)
+        )
     }
-    val shape = RoundedCornerShape(3.dp)
+
+    val capsuleShape = RoundedCornerShape(if (barHeight >= 34.dp) 11.dp else 9.dp)
+    val capsuleBorderColor = Color(0xFFFFFFFF)
+    val recessedTrackColor = if (palette.isDark) Color(0xFF0A1220) else Color(0xFF172233)
+    val emptySocketColor = if (status == TransferStatus.ERROR) Color(0xFF2B141A) else Color(0xFF16243A)
+    val emptySocketHighlight = if (status == TransferStatus.ERROR) Color(0xFF472028) else Color(0xFF223654)
 
     Canvas(
         modifier = modifier
             .fillMaxWidth()
             .height(barHeight)
-            .clip(shape)
-            .background(palette.trackBg)
-            .border(1.dp, frameColor, shape)
-            .padding(2.dp)
+            .clip(capsuleShape)
+            .background(recessedTrackColor)
+            .border(borderWidth, capsuleBorderColor, capsuleShape)
+            .padding(borderWidth + 2.dp)
     ) {
-        val count = segmentCount.coerceAtLeast(4)
+        val count = segmentCount.coerceAtLeast(6)
         val gapPx = segmentGap.toPx()
         val totalGap = gapPx * (count - 1)
-        val segWidth = ((size.width - totalGap) / count).coerceAtLeast(1f)
-        val filledCount = if (clamped >= 0.999f) {
-            count
-        } else if (clamped <= 0f) {
-            0
-        } else {
-            ceil(clamped * count).toInt().coerceIn(1, count)
+        val segWidth = ((size.width - totalGap) / count).coerceAtLeast(2f)
+        val segHeight = size.height
+        val filledCount = when {
+            clamped >= 0.999f -> count
+            clamped <= 0f -> 0
+            else -> ceil(clamped * count).toInt().coerceIn(1, count)
         }
-        val radius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+        val blockRadius = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx())
+        val sheenRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+        val bodyBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+            colors = listOf(glossTop, bodyMid, bodyBottom),
+            startY = 0f,
+            endY = segHeight
+        )
+        val sheenInset = 1.dp.toPx()
+        val sheenHeight = (segHeight * 0.34f).coerceAtLeast(3f)
 
         for (i in 0 until count) {
             val left = i * (segWidth + gapPx)
             val isFilled = i < filledCount
-            drawRoundRect(
-                color = if (isFilled) activeColor else emptySegmentColor,
-                topLeft = Offset(left, 0f),
-                size = Size(segWidth, size.height),
-                cornerRadius = radius
-            )
             if (isFilled) {
+                // Main glossy block
                 drawRoundRect(
-                    color = Color.White.copy(alpha = 0.26f),
+                    brush = bodyBrush,
                     topLeft = Offset(left, 0f),
-                    size = Size(segWidth, (size.height * 0.32f).coerceAtLeast(1.5f)),
-                    cornerRadius = radius
+                    size = Size(segWidth, segHeight),
+                    cornerRadius = blockRadius
+                )
+                // Bright top glossy reflection band
+                if (segWidth > sheenInset * 2f + 1f) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.52f),
+                        topLeft = Offset(left + sheenInset, sheenInset),
+                        size = Size(segWidth - sheenInset * 2f, sheenHeight),
+                        cornerRadius = sheenRadius
+                    )
+                }
+                // Crisp subtle bottom depth edge
+                drawRoundRect(
+                    color = Color.Black.copy(alpha = 0.22f),
+                    topLeft = Offset(left, segHeight - 2.dp.toPx()),
+                    size = Size(segWidth, 2.dp.toPx()),
+                    cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                )
+            } else {
+                // Recessed unlit socket block
+                drawRoundRect(
+                    color = emptySocketColor,
+                    topLeft = Offset(left, 0f),
+                    size = Size(segWidth, segHeight),
+                    cornerRadius = blockRadius
+                )
+                drawRoundRect(
+                    color = emptySocketHighlight,
+                    topLeft = Offset(left + sheenInset, sheenInset),
+                    size = Size((segWidth - sheenInset * 2f).coerceAtLeast(1f), 1.5.dp.toPx()),
+                    cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
                 )
             }
         }

@@ -240,7 +240,14 @@ fun BynoxApp(
             }
         },
         topBar = {
-            if (isSelectionMode) {
+            if (selectedBottomTab == 3 && !isSelectionMode) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(CardDark)
+                        .statusBarsPadding()
+                )
+            } else if (isSelectionMode) {
                 Column(modifier = Modifier.fillMaxWidth().background(CardDark)) {
                     Row(
                         modifier = Modifier
@@ -573,8 +580,8 @@ fun BynoxApp(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(start = 16.dp, end = 28.dp, top = 8.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(if (isRetro) 8.dp else 10.dp)
+                            .padding(start = 14.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (isRetro) 6.dp else 8.dp)
                     ) {
                         FilterTab.entries.forEach { tab ->
                             val count = when (tab) {
@@ -596,8 +603,8 @@ fun BynoxApp(
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .width(24.dp)
-                            .height(48.dp)
+                            .width(12.dp)
+                            .height(40.dp)
                             .background(
                                 Brush.horizontalGradient(
                                     listOf(Color.Transparent, BgDark)
@@ -1149,13 +1156,15 @@ private fun FilterPill(
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = if (isRetro) 12.dp else 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = if (isRetro) 9.dp else 11.dp, vertical = if (isRetro) 6.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (isRetro) 5.dp else 6.dp)
         ) {
             Text(
                 text = if (isRetro) label.uppercase() else label,
-                fontSize = if (isRetro) 11.5.sp else 13.sp,
+                fontSize = if (isRetro) 10.sp else 12.sp,
+                maxLines = 1,
+                softWrap = false,
                 fontWeight = if (selected) FontWeight.Bold else if (isRetro) FontWeight.Medium else FontWeight.Normal,
                 color = if (selected) TextMain else TextMuted
             )
@@ -1163,12 +1172,12 @@ private fun FilterPill(
                 modifier = Modifier
                     .clip(RoundedCornerShape(if (isRetro) 2.dp else 6.dp))
                     .background(if (selected) AccentLavender.copy(alpha = 0.24f) else if (isRetro) CardDark else PillDark)
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
             ) {
                 Text(
                     text = count.toString(),
                     style = BynoxMonoStyle.copy(
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = if (selected) OnAccentContainer else TextMuted
@@ -1232,8 +1241,11 @@ private fun BynoxTransferCard(
             )
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(
+                horizontal = if (isRetro) 12.dp else 14.dp,
+                vertical = if (isRetro) 10.dp else 14.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (isRetro) 8.dp else 10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isSelectionMode) {
@@ -1246,7 +1258,7 @@ private fun BynoxTransferCard(
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(if (isRetro) 34.dp else 38.dp)
                             .clip(RoundedCornerShape(if (isRetro) 3.dp else 10.dp))
                             .background(if (isRetro) palette.trackBg else PillDark)
                             .then(
@@ -1258,10 +1270,10 @@ private fun BynoxTransferCard(
                             imageVector = if (task.isTorrent) Icons.Rounded.Hub else Icons.Rounded.Album,
                             contentDescription = null,
                             tint = if (isRetro) barColor else if (task.isTorrent) OnAccentContainer else TextMuted,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(if (isRetro) 18.dp else 20.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                 }
 
                 Text(
@@ -1298,9 +1310,10 @@ private fun BynoxTransferCard(
                 RetroSegmentedProgressBar(
                     progress = task.progress,
                     status = task.status,
-                    segmentCount = 24,
-                    barHeight = 12.dp,
-                    segmentGap = 2.dp
+                    segmentCount = 16,
+                    barHeight = 30.dp,
+                    segmentGap = 3.5.dp,
+                    borderWidth = 3.dp
                 )
             } else {
                 LinearProgressIndicator(
@@ -1495,9 +1508,10 @@ private fun TransferDetailScreen(
                     RetroSegmentedProgressBar(
                         progress = task.progress,
                         status = task.status,
-                        segmentCount = 32,
-                        barHeight = 16.dp,
-                        segmentGap = 2.dp
+                        segmentCount = 18,
+                        barHeight = 38.dp,
+                        segmentGap = 4.dp,
+                        borderWidth = 3.5.dp
                     )
                 } else {
                     LinearProgressIndicator(

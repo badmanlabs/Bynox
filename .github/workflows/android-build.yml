@@ -77,16 +77,47 @@ jobs:
           build_jni armeabi-v7a armv7a-linux-androideabi26-clang
           build_jni x86_64 x86_64-linux-android26-clang
 
-      - name: Build Debug APK
+      - name: Build Release APK (signed if keystore secrets set, else unsigned-alpha)
+        env:
+          BYNOX_KEYSTORE_BASE64: ${{ secrets.BYNOX_KEYSTORE_BASE64 }}
+          BYNOX_KEYSTORE_PASSWORD: ${{ secrets.BYNOX_KEYSTORE_PASSWORD }}
+          BYNOX_KEY_ALIAS: ${{ secrets.BYNOX_KEY_ALIAS }}
+          BYNOX_KEY_PASSWORD: ${{ secrets.BYNOX_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          if [ -n "$BYNOX_KEYSTORE_BASE64" ] && [ -n "$BYNOX_KEYSTORE_PASSWORD" ] && [ -n "$BYNOX_KEY_ALIAS" ] && [ -n "$BYNOX_KEY_PASSWORD" ]; then
+            echo "$BYNOX_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/bynox-release.jks"
+            export BYNOX_KEYSTORE_PATH="$RUNNER_TEMP/bynox-release.jks"
+            ./gradlew assembleRelease --no-daemon
+            echo "APK_SRC=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
+            echo "APK_VARIANT=release-signed" >> "$GITHUB_ENV"
+            echo "IS_SIGNED=true" >> "$GITHUB_ENV"
+          else
+            echo "No release keystore secrets configured; building honest unsigned-alpha APK."
+            ./gradlew assembleRelease --no-daemon
+            echo "APK_SRC=app/build/outputs/apk/release/app-release-unsigned.apk" >> "$GITHUB_ENV"
+            echo "APK_VARIANT=unsigned-alpha" >> "$GITHUB_ENV"
+            echo "IS_SIGNED=false" >> "$GITHUB_ENV"
+          fi
+          rm -f "$RUNNER_TEMP/bynox-release.jks"
+
+      - name: Stage APK artifact
+        run: |
+          TAG_PART="${GITHUB_REF_NAME:-main}"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            OUT_APK="Bynox-${TAG_PART}-${APK_VARIANT}.apk"
+          else
+            OUT_APK="Bynox-${APK_VARIANT}.apk"
+          fi
+          cp "$APK_SRC" "$OUT_APK"
+          echo "OUT_APK=$OUT_APK" >> "$GITHUB_ENV"
+          ls -lh "$OUT_APK"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Bynox-rust-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Bynox-android-${{ env.APK_VARIANT }}-apk
+          path: ${{ env.OUT_APK }}
 
       - name: Publish GitHub Release on version tag
         if: startsWith(github.ref, 'refs/tags/v')
@@ -94,19 +125,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          APK_NAME="Bynox-${TAG}-debug.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
-          SHA256=$(sha256sum "$APK_NAME" | awk '{print $1}')
+          SHA256=$(sha256sum "$OUT_APK" | awk '{print $1}')
           {
             echo "### Highlights"
-            echo "- **Retro Mode (Optional HUD Theme):** Toggle in **Settings → Appearance** (default OFF, persisted & included in JSON backup export/import). Switches the app shell, cards, filter pills, buttons, nav bar, and top speed bar to a recessed dark navy/slate HUD (plus light-slate variant) with crisp framing borders and \`JetBrains Mono\` (\`tnum\`) readouts"
-            echo "- **Stateful Segmented Progress Bar:** Discrete chunk/block progress bars (\`RetroSegmentedProgressBar\`) on transfer cards and \`TransferDetailScreen\`: Lime-Green (\`DOWNLOADING\`), Orange/Amber (\`PAUSED\`), Red (\`ERROR\`), and calm Cyan (\`COMPLETED\` / \`SEEDING\`)"
-            echo "- **OLED Default Intact:** Pure-black \`#000000\` OLED + **Cyan/Rose** theme, \`Theme.SplashScreen\` cold-start fix, static **Inter** + **JetBrains Mono** fonts, **Import/Export Backup (JSON)**, diagnostics & pre-start guards"
+            echo "- **Compact Dark-Mode Browser:** Collapsed top chrome into a slim single-row URL pill + merged icon-chip sub-row (\`Blocked\`, \`GPC\`, \`Grab page\`), removed duplicate header on Browser tab, added loading progress bar, and enabled WebView dark-mode styling"
+            echo "- **Chunky Glossy Retro Progress Bar:** Rebuilt \`RetroSegmentedProgressBar\` with thick crisp white (\`#FFFFFF\`) rounded capsule border, recessed dark-navy track, and tall glossy vertical blocks (Lime-Green downloading, Amber-Orange paused, Red failed, Cyan completed)"
+            echo "- **Filter & HUD Polish:** Tightened Retro card padding and prevented \`PAUSED 0\` from clipping on narrow viewports"
+            echo "- **Notification Progress & Controls:** Determinate \`setProgress(100, percent, false)\` foreground bar with speed, ETA, byte ratio, and **Pause / Resume / Cancel** actions"
+            echo "- **Release Packaging:** Honest release APK naming (\`${APK_VARIANT}\`) — supports real keystore signing via repo secrets (\`BYNOX_KEYSTORE_BASE64\`, \`BYNOX_KEYSTORE_PASSWORD\`, \`BYNOX_KEY_ALIAS\`, \`BYNOX_KEY_PASSWORD\`)"
             echo ""
+            if [ "$IS_SIGNED" != "true" ]; then
+              echo "> **Note:** This build is **unsigned** (\`unsigned-alpha\`) because no release signing keystore is configured in repository secrets yet. Sign locally before installing on Android, or configure the signing secrets above for signed releases."
+              echo ""
+            fi
             echo "### APK Checksum"
-            echo "- \`$APK_NAME\` SHA-256: \`$SHA256\`"
+            echo "- \`$OUT_APK\` SHA-256: \`$SHA256\`"
           } > /tmp/release_notes.md
-          gh release create "$TAG" "$APK_NAME" \
+          gh release create "$TAG" "$OUT_APK" \
             --title "Bynox $TAG" \
             --latest \
             --notes-file /tmp/release_notes.md

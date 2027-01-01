@@ -3,6 +3,7 @@ package com.badmanlabs.bynox
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.ContentValues
 import android.content.Context
@@ -43,6 +44,7 @@ class DownloadService : Service() {
 
     private val activeJobs = mutableMapOf<Long, Job>()
     private val pausedIds = mutableSetOf<Long>()
+    private val activeMeta = mutableMapOf<Long, Pair<String, String>>()
 
     override fun onCreate() {
         super.onCreate()
@@ -58,7 +60,9 @@ class DownloadService : Service() {
                 val fileName = intent.getStringExtra(EXTRA_FILE_NAME).orEmpty()
                 if (taskId != -1L && url.isNotBlank()) {
                     pausedIds.remove(taskId)
-                    promoteToForeground(fileName)
+                    activeMeta[taskId] = url to fileName
+                    clearTaskStatusNotification(taskId)
+                    promoteToForeground(taskId, fileName, url)
                     startDownloadJob(taskId, url, fileName)
                 }
             }
@@ -69,6 +73,7 @@ class DownloadService : Service() {
                     activeJobs[taskId]?.cancel()
                     activeJobs.remove(taskId)
                     BynoxNative.togglePauseOrRetry(taskId)
+                    val task = DownloadRepository.downloads.value.find { it.id == taskId }
                     DownloadRepository.updateTask(
                         id = taskId,
                         status = TransferStatus.PAUSED,
@@ -76,6 +81,34 @@ class DownloadService : Service() {
                         speedBytesPerSec = 0L
                     )
                     BynoxSettingsStore.saveTasks(this, DownloadRepository.downloads.value)
+                    val meta = activeMeta[taskId] ?: task?.let { it.url to it.fileName }
+                    if (meta != null) {
+                        val pct = ((task?.progress ?: 0f) * 100).toInt().coerceIn(0, 100)
+                        showPausedNotification(taskId, meta.second, meta.first, pct)
+                    }
+                    stopIfIdle()
+                }
+            }
+            ACTION_CANCEL -> {
+                val taskId = intent.getLongExtra(EXTRA_TASK_ID, -1L)
+                if (taskId != -1L) {
+                    pausedIds.add(taskId)
+                    activeJobs[taskId]?.cancel()
+                    activeJobs.remove(taskId)
+                    activeMeta.remove(taskId)
+                    File(File(filesDir, "partial"), "$taskId.part").delete()
+                    DownloadRepository.updateTask(
+                        id = taskId,
+                        progress = 0f,
+                        downloadedBytes = 0L,
+                        speedBytesPerSec = 0L,
+                        status = TransferStatus.PAUSED,
+                        statusMessage = "Canceled",
+                        diagnostic = TransferDiagnostic.NONE,
+                        errorHint = ""
+                    )
+                    BynoxSettingsStore.saveTasks(this, DownloadRepository.downloads.value)
+                    clearTaskStatusNotification(taskId)
                     stopIfIdle()
                 }
             }
@@ -83,8 +116,16 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun promoteToForeground(fileName: String) {
-        val notification = buildNotification("Downloading $fileName", "Active background transfer")
+    private fun promoteToForeground(taskId: Long, fileName: String, url: String) {
+        val notification = buildProgressNotification(
+            taskId = taskId,
+            title = fileName.ifBlank { "Bynox download" },
+            text = "Connecting...",
+            subText = null,
+            percent = 0,
+            indeterminate = true,
+            url = url
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceCompat.startForeground(
                 this,
@@ -330,9 +371,27 @@ class DownloadService : Service() {
                                         diagnostic = TransferDiagnostic.NONE,
                                         errorHint = ""
                                     )
+                                    val percent = (progress * 100).toInt().coerceIn(0, 100)
+                                    val etaPart = if (totalBytes > 0L && speed > 0L) {
+                                        val remSecs = ((totalBytes - totalRead).coerceAtLeast(0L)) / speed
+                                        " • ETA " + when {
+                                            remSecs >= 3600L -> "${remSecs / 3600L}h ${(remSecs % 3600L) / 60L}m"
+                                            remSecs >= 60L -> "${remSecs / 60L}m ${remSecs % 60L}s"
+                                            else -> "${remSecs}s"
+                                        }
+                                    } else ""
                                     updateNotification(
+                                        taskId = taskId,
                                         title = fileName,
-                                        text = "${(progress * 100).toInt()}% • ${formatBytes(speed)}/s"
+                                        text = if (totalBytes > 0L) {
+                                            "$percent% • ${formatBytes(speed)}/s$etaPart"
+                                        } else {
+                                            "${formatBytes(totalRead)} • ${formatBytes(speed)}/s"
+                                        },
+                                        subText = if (totalBytes > 0L) "${formatBytes(totalRead)} / $totalText" else totalText,
+                                        percent = percent,
+                                        indeterminate = totalBytes <= 0L,
+                                        url = url
                                     )
                                     lastTickTime = now
                                     bytesSinceLastTick = 0L
@@ -360,6 +419,13 @@ class DownloadService : Service() {
                             errorHint = if (exported) "" else "Scoped Storage prevented writing to shared Downloads. File is kept safe inside app storage."
                         )
                         BynoxSettingsStore.saveTasks(this@DownloadService, DownloadRepository.downloads.value)
+                        showCompletedNotification(
+                            taskId = taskId,
+                            fileName = fileName,
+                            sizeText = if (totalBytes > 0L) totalText else formatBytes(finalSize),
+                            exported = exported
+                        )
+                        activeMeta.remove(taskId)
                     }
                 }
             } catch (_: kotlinx.coroutines.CancellationException) {
@@ -476,19 +542,130 @@ class DownloadService : Service() {
         }
     }
 
-    private fun buildNotification(title: String, text: String): Notification {
+    private fun buildProgressNotification(
+        taskId: Long,
+        title: String,
+        text: String,
+        subText: String?,
+        percent: Int,
+        indeterminate: Boolean,
+        url: String
+    ): Notification {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPending = PendingIntent.getActivity(
+            this,
+            0,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val pauseIntent = Intent(this, DownloadService::class.java).apply {
+            action = ACTION_PAUSE
+            putExtra(EXTRA_TASK_ID, taskId)
+        }
+        val pausePending = PendingIntent.getService(
+            this,
+            ((taskId and 0xFFFF) * 4 + 1).toInt(),
+            pauseIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val cancelIntent = Intent(this, DownloadService::class.java).apply {
+            action = ACTION_CANCEL
+            putExtra(EXTRA_TASK_ID, taskId)
+        }
+        val cancelPending = PendingIntent.getService(
+            this,
+            ((taskId and 0xFFFF) * 4 + 2).toInt(),
+            cancelIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(text)
+            .apply { if (!subText.isNullOrBlank()) setSubText(subText) }
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setProgress(100, percent.coerceIn(0, 100), indeterminate)
+            .setContentIntent(contentPending)
+            .addAction(android.R.drawable.ic_media_pause, "Pause", pausePending)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancelPending)
             .build()
     }
 
-    private fun updateNotification(title: String, text: String) {
+    private fun updateNotification(
+        taskId: Long,
+        title: String,
+        text: String,
+        subText: String?,
+        percent: Int,
+        indeterminate: Boolean,
+        url: String
+    ) {
         val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(NOTIFICATION_ID, buildNotification(title, text))
+        manager.notify(
+            NOTIFICATION_ID,
+            buildProgressNotification(taskId, title, text, subText, percent, indeterminate, url)
+        )
     }
+
+    private fun showPausedNotification(taskId: Long, fileName: String, url: String, percent: Int) {
+        val resumeIntent = Intent(this, DownloadService::class.java).apply {
+            action = ACTION_START
+            putExtra(EXTRA_TASK_ID, taskId)
+            putExtra(EXTRA_URL, url)
+            putExtra(EXTRA_FILE_NAME, fileName)
+        }
+        val resumePending = PendingIntent.getService(
+            this,
+            ((taskId and 0xFFFF) * 4 + 3).toInt(),
+            resumeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val cancelIntent = Intent(this, DownloadService::class.java).apply {
+            action = ACTION_CANCEL
+            putExtra(EXTRA_TASK_ID, taskId)
+        }
+        val cancelPending = PendingIntent.getService(
+            this,
+            ((taskId and 0xFFFF) * 4 + 2).toInt(),
+            cancelIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(fileName)
+            .setContentText("Paused at $percent%")
+            .setSmallIcon(android.R.drawable.ic_media_pause)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setProgress(100, percent.coerceIn(0, 100), false)
+            .addAction(android.R.drawable.ic_media_play, "Resume", resumePending)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancelPending)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(statusNotificationId(taskId), notification)
+    }
+
+    private fun showCompletedNotification(taskId: Long, fileName: String, sizeText: String, exported: Boolean) {
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(fileName)
+            .setContentText(if (exported) "Completed • $sizeText" else "Saved privately • $sizeText")
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setProgress(0, 0, false)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(statusNotificationId(taskId), notification)
+    }
+
+    private fun clearTaskStatusNotification(taskId: Long) {
+        getSystemService(NotificationManager::class.java).cancel(statusNotificationId(taskId))
+    }
+
+    private fun statusNotificationId(taskId: Long): Int =
+        STATUS_NOTIFICATION_BASE + ((taskId and 0x3FFL).toInt())
 
     private fun createDownloadOutputStream(context: Context, fileName: String): OutputStream? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -514,8 +691,10 @@ class DownloadService : Service() {
     companion object {
         const val CHANNEL_ID = "bynox_download_channel"
         const val NOTIFICATION_ID = 1001
+        const val STATUS_NOTIFICATION_BASE = 2000
         const val ACTION_START = "com.badmanlabs.bynox.START_DOWNLOAD"
         const val ACTION_PAUSE = "com.badmanlabs.bynox.PAUSE_DOWNLOAD"
+        const val ACTION_CANCEL = "com.badmanlabs.bynox.CANCEL_DOWNLOAD"
         const val EXTRA_TASK_ID = "extra_task_id"
         const val EXTRA_URL = "extra_url"
         const val EXTRA_FILE_NAME = "extra_file_name"

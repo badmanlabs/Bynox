@@ -2,6 +2,15 @@
 
 All notable changes to Bynox are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **Browser Chrome & Dark-Mode WebView:** Collapsed the Browser header into a slim single-row URL pill (`Back` • URL pill • `Shield` • `Reload`) + merged chip sub-row (`Blocked`, `GPC`, `Grab page`), hid the redundant `BYNOX` brand/speed bar on the Browser tab, added a `2dp` loading bar, and enabled dark-mode WebView styling (`isAlgorithmicDarkeningAllowed` on API 33+, `forceDark` on API 29–32, matching theme background + transparent-body fallback) so pages don't leave jarring white seams.
+- **Retro Segmented Progress Bar (`RetroSegmentedProgressBar`):** Rebuilt into a tall chunky capsule (`30dp` on cards / `16` blocks, `38dp` on details / `18` blocks) with a thick crisp white (`#FFFFFF`) rounded border, recessed dark-navy track, and 3D glossy top-sheen vertical blocks color-coded by state (lime-green gloss downloading, amber-orange gloss paused, red gloss failed, cyan gloss completed/seeding).
+- **Filter Row & HUD Card Padding:** Tightened `BynoxTransferCard` padding and `FilterPill` spacing/padding so `PAUSED 0` no longer clips on narrow viewports.
+- **Notification Progress & Controls:** Upgraded `DownloadService` foreground notification with determinate `setProgress(100, percent, false)` (indeterminate only when size is unknown), live speed/ETA/byte-ratio readout, **Pause / Cancel** actions, non-ongoing **Paused** notification with **Resume / Cancel**, and **Completed** notification.
+- **Release APK Packaging & Naming:** Switched `.github/workflows/android-build.yml` from `assembleDebug` (`debug`) to `assembleRelease` with optional env-driven keystore signing (`app/build.gradle.kts`): publishes `Bynox-<tag>-release-signed.apk` when signing secrets are set, or honestly labeled `Bynox-<tag>-unsigned-alpha.apk` when unsigned.
+
 ## [0.3.2] — 2027-01-01
 
 ### Added

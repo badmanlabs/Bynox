@@ -19,8 +19,28 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val keystorePath = System.getenv("BYNOX_KEYSTORE_PATH")
+    val hasReleaseSigning = !keystorePath.isNullOrBlank() && file(keystorePath).exists() &&
+        !System.getenv("BYNOX_KEYSTORE_PASSWORD").isNullOrBlank() &&
+        !System.getenv("BYNOX_KEY_ALIAS").isNullOrBlank() &&
+        !System.getenv("BYNOX_KEY_PASSWORD").isNullOrBlank()
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystorePath!!)
+                storePassword = System.getenv("BYNOX_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("BYNOX_KEY_ALIAS")
+                keyPassword = System.getenv("BYNOX_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
