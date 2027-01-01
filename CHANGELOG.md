@@ -2,7 +2,7 @@
 
 All notable changes to Bynox are documented in this file.
 
-## [Unreleased]
+## [0.3.3] — 2027-01-01
 
 ### Fixed
 - **Browser Chrome & Dark-Mode WebView:** Collapsed the Browser header into a slim single-row URL pill (`Back` • URL pill • `Shield` • `Reload`) + merged chip sub-row (`Blocked`, `GPC`, `Grab page`), hid the redundant `BYNOX` brand/speed bar on the Browser tab, added a `2dp` loading bar, and enabled dark-mode WebView styling (`isAlgorithmicDarkeningAllowed` on API 33+, `forceDark` on API 29–32, matching theme background + transparent-body fallback) so pages don't leave jarring white seams.
